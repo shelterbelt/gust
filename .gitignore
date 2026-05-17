@@ -4,3 +4,22 @@ node_modules/
 .env.*
 *.log
 .claude/.simplify-ignore-cache/
+
+# TypeScript build output
+dist/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.ruff_cache/
+
+# Project data and exported model artifacts
+data/
+models/*.json
+!models/example.json
+
+# Secrets — never commit
+secrets/*
+!secrets/.gitkeep
