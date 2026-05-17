@@ -4,15 +4,15 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, A
 
 ## Repository Overview
 
-```TODO: after installation of template, provide repository description```
+a personal Gmail auto-tagging service that watches a single Gmail account and applies multi-label classification to incoming mail using a custom-trained, classical-ML model
 
 ### Repository Conventions
 
-```TODO: after installation of template, provide list of facts and perspectives that define how to understand and navigate the repository```
+- The system uses the user's existing Gmail labels as training data and runs entirely on self-hosted infrastructure — no third-party LLM or inference API is called at runtime.
 
 ### Repository Commands
 
-```TODO: after installation of template, provide list of actions and command invocations that define how to do things in the repository```
+- ```TBD```
 
 ### Repository Rules
 
