@@ -1,0 +1,137 @@
+import { readFile } from "node:fs/promises";
+
+import { OAuth2Client } from "google-auth-library";
+import { google } from "googleapis";
+
+import type {
+  GmailLabel,
+  GmailMessage,
+  MessageFormat,
+  WatchResponse,
+} from "./types.js";
+
+/**
+ * Narrow structural interface for the subset of the googleapis Gmail
+ * surface this client uses. Lets tests pass a fake without depending on
+ * the googleapis types.
+ */
+export interface GmailService {
+  users: {
+    labels: {
+      list: (params: { userId: string }) => Promise<{ data: { labels?: GmailLabel[] } }>;
+    };
+    messages: {
+      get: (params: {
+        userId: string;
+        id: string;
+        format: MessageFormat;
+      }) => Promise<{ data: GmailMessage }>;
+      modify: (params: {
+        userId: string;
+        id: string;
+        requestBody: { addLabelIds?: string[]; removeLabelIds?: string[] };
+      }) => Promise<{ data: unknown }>;
+    };
+    watch: (params: {
+      userId: string;
+      requestBody: { topicName: string; labelIds?: string[] };
+    }) => Promise<{ data: WatchResponse }>;
+    stop: (params: { userId: string }) => Promise<{ data: unknown }>;
+  };
+}
+
+interface AuthorizedUserToken {
+  client_id?: string;
+  client_secret?: string;
+  refresh_token?: string;
+  token_uri?: string;
+  scopes?: string[];
+}
+
+/**
+ * Load OAuth credentials from the shared token file written by
+ * `python -m training.auth`. Read-only on the TS side: this function
+ * never writes the file. Token refresh happens in memory inside the
+ * OAuth2Client and is not persisted back to disk.
+ */
+export async function loadCredentials(tokenPath: string): Promise<OAuth2Client> {
+  let raw: string;
+  try {
+    raw = await readFile(tokenPath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(
+        `OAuth token file not found at ${tokenPath}. ` +
+          "Run `python -m training.auth` to create it.",
+      );
+    }
+    throw err;
+  }
+
+  let token: AuthorizedUserToken;
+  try {
+    token = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(
+      `OAuth token file at ${tokenPath} is not valid JSON: ${(err as Error).message}`,
+    );
+  }
+
+  for (const field of ["client_id", "client_secret", "refresh_token"] as const) {
+    if (!token[field]) {
+      throw new Error(
+        `OAuth token file at ${tokenPath} is missing required field: ${field}.`,
+      );
+    }
+  }
+
+  const client = new OAuth2Client(token.client_id, token.client_secret);
+  client.setCredentials({ refresh_token: token.refresh_token });
+  return client;
+}
+
+export function buildService(auth: OAuth2Client): GmailService {
+  return google.gmail({ version: "v1", auth }) as unknown as GmailService;
+}
+
+export class GmailClient {
+  constructor(private readonly service: GmailService) {}
+
+  async listLabels(): Promise<readonly GmailLabel[]> {
+    const resp = await this.service.users.labels.list({ userId: "me" });
+    return resp.data.labels ?? [];
+  }
+
+  async getMessage(id: string, format: MessageFormat = "full"): Promise<GmailMessage> {
+    const resp = await this.service.users.messages.get({ userId: "me", id, format });
+    return resp.data;
+  }
+
+  /**
+   * Add labels to a message. The wrapper deliberately does NOT expose
+   * removeLabelIds — the SPEC boundary forbids the runtime from ever
+   * removing a label, so the only safe way to enforce that is to make it
+   * structurally impossible to call.
+   */
+  async addLabels(id: string, labelIds: readonly string[]): Promise<void> {
+    if (labelIds.length === 0) return;
+    await this.service.users.messages.modify({
+      userId: "me",
+      id,
+      requestBody: { addLabelIds: [...labelIds] },
+    });
+  }
+
+  async watch(topicName: string, labelIds?: readonly string[]): Promise<WatchResponse> {
+    const requestBody: { topicName: string; labelIds?: string[] } = { topicName };
+    if (labelIds && labelIds.length > 0) {
+      requestBody.labelIds = [...labelIds];
+    }
+    const resp = await this.service.users.watch({ userId: "me", requestBody });
+    return resp.data;
+  }
+
+  async stopWatch(): Promise<void> {
+    await this.service.users.stop({ userId: "me" });
+  }
+}
