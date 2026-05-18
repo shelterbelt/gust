@@ -1,0 +1,39 @@
+# gmail-smart-tagging runtime configuration.
+#
+# Copy this file to config/config.yml and edit. The runtime loads
+# config/config.yml by default; override with the GST_CONFIG env var.
+
+gmail:
+  # The Gmail account being watched. Must match the account that completed
+  # the OAuth flow (`python -m training.auth`).
+  account: you@example.com
+
+pubsub:
+  # GCP project that hosts the Pub/Sub topic Gmail publishes change
+  # notifications to.
+  projectId: your-gcp-project-id
+  # Topic Gmail publishes to (created in the GCP console, granted publish
+  # rights to gmail-api-push@system.gserviceaccount.com).
+  topic: gmail-watch
+  # Pull subscription the runtime worker holds open against the topic.
+  subscription: gmail-watch-pull
+
+paths:
+  # Active model artifact (typically a symlink to models/model-v{N}.json).
+  model: models/current.json
+  # Training-data cache directory (populated by `make pull-data`).
+  data: data
+  # Runtime state directory (last processed Gmail historyId, etc.).
+  state: data/state
+  # OAuth refresh-token file shared between the Python trainer and the TS
+  # runtime. Written by `python -m training.auth`; read-only on the TS side.
+  secrets: secrets/gmail-token.json
+
+logging:
+  # One of: debug, info, warn, error.
+  level: info
+
+# If true, the pipeline runs end-to-end but logs would-be label
+# applications instead of calling Gmail's modifyLabels. Flip this to false
+# only after a dry-run window you trust.
+dryRun: true
