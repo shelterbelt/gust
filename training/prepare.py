@@ -68,6 +68,10 @@ import scipy.sparse as sp
 logger = logging.getLogger(__name__)
 
 
+# Bumped whenever extract_features changes in a way that changes feature names
+# or counts. The TS runtime checks this when loading an artifact.
+FEATURIZATION_VERSION = 1
+
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9]+")
 EMAIL_RE = re.compile(r"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
