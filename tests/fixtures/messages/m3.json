@@ -1,0 +1,20 @@
+{
+  "id": "m3",
+  "threadId": "t3",
+  "labelIds": ["Label_PERSONAL"],
+  "snippet": "Sounds great",
+  "payload": {
+    "mimeType": "text/plain",
+    "headers": [
+      { "name": "From", "value": "alice@friends.com" },
+      { "name": "Subject", "value": "Re: vacation plans" },
+      { "name": "Date", "value": "Mon, 17 May 2026 12:00:00 +0000" }
+    ],
+    "body": {
+      "size": 110,
+      "data": "U291bmRzIGdyZWF0ISBTZWUgeW91IHRoZW4uCk9uIE1vbiwgSmFuIDEsIEFsaWNlIHdyb3RlOgo-IFdhbnQgdG8gY29tZSB0byB0aGUgcGFydHk_Cj4gQnJpbmcgc25hY2tzLg"
+    }
+  },
+  "historyId": "1002",
+  "internalDate": "1747483200000"
+}

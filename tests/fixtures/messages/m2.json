@@ -1,0 +1,22 @@
+{
+  "id": "m2",
+  "threadId": "t2",
+  "labelIds": ["Label_NEWSLETTER"],
+  "snippet": "Weekly digest of articles",
+  "payload": {
+    "mimeType": "text/plain",
+    "headers": [
+      { "name": "From", "value": "Weekly News <weekly@example-news.com>" },
+      { "name": "Subject", "value": "Weekly Digest" },
+      { "name": "List-Id", "value": "Weekly News <weekly.example-news.com>" },
+      { "name": "List-Unsubscribe", "value": "<mailto:unsub@example-news.com>" },
+      { "name": "Date", "value": "Mon, 17 May 2026 11:00:00 +0000" }
+    ],
+    "body": {
+      "size": 95,
+      "data": "V2Vla2x5IGRpZ2VzdCBvZiBhcnRpY2xlcy4gQ2xpY2sgaGVyZSB0byByZWFkIG1vcmUuIFVuc3Vic2NyaWJlIGF0IHRoZSBib3R0b20gb2YgdGhpcyBlbWFpbC4"
+    }
+  },
+  "historyId": "1001",
+  "internalDate": "1747479600000"
+}
