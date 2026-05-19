@@ -1,0 +1,22 @@
+{
+  "addr:weekly@example-news.com": 1,
+  "dom:example-news.com": 1,
+  "hdr:list-id": 1,
+  "hdr:list-unsubscribe": 1,
+  "lid:weekly.example-news.com": 1,
+  "tok:articles": 1,
+  "tok:at": 1,
+  "tok:bottom": 1,
+  "tok:click": 1,
+  "tok:digest": 2,
+  "tok:email": 1,
+  "tok:here": 1,
+  "tok:more": 1,
+  "tok:of": 2,
+  "tok:read": 1,
+  "tok:the": 1,
+  "tok:this": 1,
+  "tok:to": 1,
+  "tok:unsubscribe": 1,
+  "tok:weekly": 2
+}

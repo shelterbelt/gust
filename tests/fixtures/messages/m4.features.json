@@ -1,0 +1,12 @@
+{
+  "addr:marketing@example.com": 1,
+  "dom:example.com": 1,
+  "tok:big": 2,
+  "tok:everything": 1,
+  "tok:now": 1,
+  "tok:off": 1,
+  "tok:sale": 2,
+  "tok:shop": 1,
+  "tok:this": 2,
+  "tok:weekend": 2
+}
