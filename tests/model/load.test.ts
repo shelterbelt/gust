@@ -133,4 +133,124 @@ describe("loadModel", () => {
       await expect(loadModel(p)).rejects.toThrow(/weights/);
     });
   });
+
+  describe("realistic-scale loading", () => {
+    let tmpDir: string;
+
+    beforeEach(() => {
+      tmpDir = mkdtempSync(join(tmpdir(), "gst-scale-"));
+    });
+
+    afterEach(() => {
+      rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    /** Generate a synthetic artifact with the documented realistic scale:
+     *  500 labels, 50k vocab, ~10% nonzero weights per label. */
+    function writeSyntheticArtifact(
+      vocabSize: number,
+      labelCount: number,
+      nonzeroPerLabel: number,
+    ): string {
+      const vocab: Record<string, number> = {};
+      for (let i = 0; i < vocabSize; i++) {
+        vocab[`feat${i}`] = i;
+      }
+      const idf: number[] = new Array(vocabSize);
+      for (let i = 0; i < vocabSize; i++) idf[i] = 1 + (i % 10) * 0.1;
+
+      const labels: unknown[] = [];
+      for (let li = 0; li < labelCount; li++) {
+        // Deterministic spread of non-zero indices across the vocab.
+        const indices: number[] = new Array(nonzeroPerLabel);
+        const values: number[] = new Array(nonzeroPerLabel);
+        const step = Math.max(1, Math.floor(vocabSize / nonzeroPerLabel));
+        const offset = li % step;
+        for (let k = 0; k < nonzeroPerLabel; k++) {
+          indices[k] = (offset + k * step) % vocabSize;
+          values[k] = 0.001 + ((li + k) % 100) / 100;
+        }
+        // The loader requires ascending indices? It doesn't — it just lifts
+        // into typed arrays. Sort anyway to match what export.py emits.
+        const order = indices
+          .map((v, i) => [v, i] as [number, number])
+          .sort((a, b) => a[0] - b[0]);
+        const sortedIndices = order.map(([v]) => v);
+        const sortedValues = order.map(([, i]) => values[i]);
+        labels.push({
+          id: `Label_${li}`,
+          name: `Label_${li}`,
+          enabled: li % 7 !== 0, // disable ~14% to exercise that branch
+          threshold: 0.3 + (li % 50) / 100,
+          intercept: -1.5 + (li % 10) * 0.1,
+          weights: { indices: sortedIndices, values: sortedValues },
+        });
+      }
+
+      const artifact = {
+        schemaVersion: 1,
+        modelVersion: 1,
+        createdAt: "2026-05-17T00:00:00Z",
+        metadata: {
+          trainingCorpusSize: 10000,
+          vocabSize,
+          labelCount,
+          evalMicroF1: 0.78,
+          evalMacroF1: 0.65,
+          precisionFloor: 0.85,
+          featurizationVersion: 1,
+        },
+        vocab,
+        idf,
+        labels,
+      };
+      const p = join(tmpDir, "big.json");
+      writeFileSync(p, JSON.stringify(artifact));
+      return p;
+    }
+
+    it("loads a 500-label, 50k-vocab artifact with the expected structure", async () => {
+      const p = writeSyntheticArtifact(50_000, 500, 5_000);
+      const model = await loadModel(p);
+
+      expect(model.metadata.vocabSize).toBe(50_000);
+      expect(model.metadata.labelCount).toBe(500);
+      expect(model.vocab.size).toBe(50_000);
+      expect(model.idf.length).toBe(50_000);
+      expect(model.labels).toHaveLength(500);
+
+      // Spot-check a label's typed arrays.
+      const first = model.labels[0]!;
+      expect(first.weights.indices).toBeInstanceOf(Int32Array);
+      expect(first.weights.values).toBeInstanceOf(Float64Array);
+      expect(first.weights.indices.length).toBe(5_000);
+
+      // Disabled labels survive the load.
+      const disabled = model.labels.filter((l) => !l.enabled);
+      expect(disabled.length).toBeGreaterThan(0);
+    }, 30_000);
+
+    it("loaded realistic-scale artifact stays under 200MB heap delta", async () => {
+      // Best-effort: GC isn't guaranteed without --expose-gc, but a generous
+      // budget is fine — the realistic worst case is much smaller than 200MB
+      // for sparse storage at our typical density.
+      const before = process.memoryUsage().heapUsed;
+      const p = writeSyntheticArtifact(50_000, 500, 5_000);
+      const model = await loadModel(p);
+      const after = process.memoryUsage().heapUsed;
+      const deltaMB = (after - before) / (1024 * 1024);
+
+      expect(model.labels).toHaveLength(500);
+      expect(deltaMB).toBeLessThan(200);
+    }, 30_000);
+
+    it("loaded example.json stays well under 1MB heap delta", async () => {
+      const before = process.memoryUsage().heapUsed;
+      const model = await loadModel(EXAMPLE_PATH);
+      const after = process.memoryUsage().heapUsed;
+      const deltaMB = (after - before) / (1024 * 1024);
+      expect(model.labels).toHaveLength(5);
+      expect(deltaMB).toBeLessThan(1);
+    });
+  });
 });
