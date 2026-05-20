@@ -6,6 +6,7 @@ import { google } from "googleapis";
 import type {
   GmailLabel,
   GmailMessage,
+  GmailProfile,
   HistoryListResponse,
   MessageFormat,
   MessageRef,
@@ -42,6 +43,7 @@ export interface GmailService {
         pageToken?: string;
       }) => Promise<{ data: HistoryListResponse }>;
     };
+    getProfile: (params: { userId: string }) => Promise<{ data: GmailProfile }>;
     watch: (params: {
       userId: string;
       requestBody: { topicName: string; labelIds?: string[] };
@@ -143,6 +145,51 @@ export class GmailClient {
 
   async stopWatch(): Promise<void> {
     await this.service.users.stop({ userId: "me" });
+  }
+
+  /**
+   * Return Gmail's current profile snapshot — used by the polling worker
+   * to seed an initial historyId cursor when no prior state exists.
+   */
+  async getProfile(): Promise<GmailProfile> {
+    const resp = await this.service.users.getProfile({ userId: "me" });
+    return resp.data;
+  }
+
+  /**
+   * Page through users.history.list returning both the new message refs
+   * and the latest historyId Gmail reported in the response. The Pub/Sub
+   * worker doesn't need the cursor (it uses the notification's historyId)
+   * — but the polling worker does, so this method exists alongside
+   * listAddedMessagesSince.
+   */
+  async listHistorySince(startHistoryId: string): Promise<{
+    messages: MessageRef[];
+    latestHistoryId: string;
+  }> {
+    const seen = new Set<string>();
+    const messages: MessageRef[] = [];
+    let pageToken: string | undefined;
+    let latestHistoryId = startHistoryId;
+    do {
+      const resp = await this.service.users.history.list({
+        userId: "me",
+        startHistoryId,
+        historyTypes: ["messageAdded"],
+        ...(pageToken ? { pageToken } : {}),
+      });
+      if (resp.data.historyId) latestHistoryId = resp.data.historyId;
+      for (const record of resp.data.history ?? []) {
+        for (const entry of record.messagesAdded ?? []) {
+          if (!seen.has(entry.message.id)) {
+            seen.add(entry.message.id);
+            messages.push(entry.message);
+          }
+        }
+      }
+      pageToken = resp.data.nextPageToken;
+    } while (pageToken);
+    return { messages, latestHistoryId };
   }
 
   /**

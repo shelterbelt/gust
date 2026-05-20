@@ -5,6 +5,21 @@ End-to-end: `git clone` to "the worker is labeling my mail" in under 30 minutes.
 Steps 1–4 are one-time Google Cloud / OAuth setup. Steps 5–8 install + train.
 Step 9 is the **dry-run gate** — leave it running for a day before going live.
 
+> **Pub/Sub vs polling.** This service supports two notification transports:
+>
+> - **Pub/Sub** (`notification.kind: pubsub` — default): Gmail publishes to a
+>   Cloud Pub/Sub topic and the worker holds a streaming pull subscription.
+>   Latency is a few seconds. Requires a small amount of GCP infrastructure
+>   beyond the OAuth client (steps 3c–3e below).
+> - **Polling** (`notification.kind: poll`): the worker calls
+>   `users.history.list` on a timer. **No GCP infrastructure beyond the
+>   OAuth client.** Latency = your poll interval (default 60s). Best fit for
+>   AWS / homelab deployments where you'd rather not adopt GCP for a single
+>   service.
+>
+> If you pick polling, **skip steps 3c–3e and step 8 entirely** — they are
+> Pub/Sub-only. Everything else is identical.
+
 ---
 
 ## 1. Prerequisites
@@ -45,6 +60,9 @@ APIs & Services → Credentials → Create Credentials → OAuth client ID.
 - On the OAuth consent screen, add your Gmail address as a test user — until
   the app is "published" only test users can grant it scopes.
 
+> **Polling users — skip to step 4.** Steps 3c–3e set up Pub/Sub; polling
+> mode doesn't need them.
+
 **c) Create a Pub/Sub topic Gmail will publish notifications to.**
 Pub/Sub → Topics → Create Topic. Name it (e.g. `gmail-watch`). Note the full
 resource name shown:
@@ -78,16 +96,26 @@ cp config/config.example.yml config/config.yml
 
 Edit `config/config.yml`:
 
-| Field                 | Value                                                |
-|-----------------------|------------------------------------------------------|
-| `gmail.account`       | the Gmail address you'll watch                       |
-| `pubsub.projectId`    | your GCP project ID                                  |
-| `pubsub.topic`        | the topic ID (e.g. `gmail-watch`)                    |
-| `pubsub.subscription` | the subscription ID (e.g. `gmail-watch-pull`)        |
-| `paths.model`         | leave as `models/current.json` — set in step 7       |
-| `paths.secrets`       | leave as `secrets/gmail-token.json` — set in step 5  |
-| `logging.level`       | `info` for normal operation, `debug` to troubleshoot |
-| `dryRun`              | **leave `true`** for now; step 10 flips this         |
+| Field                          | Value                                                |
+|--------------------------------|------------------------------------------------------|
+| `gmail.account`                | the Gmail address you'll watch                       |
+| `notification.kind`            | `pubsub` or `poll` — see the note at the top         |
+| `notification.projectId`       | (Pub/Sub) your GCP project ID                        |
+| `notification.topic`           | (Pub/Sub) the topic ID (e.g. `gmail-watch`)          |
+| `notification.subscription`    | (Pub/Sub) the subscription ID                        |
+| `notification.intervalSeconds` | (poll) how often to call history.list, e.g. `60`     |
+| `paths.model`                  | leave as `models/current.json` — set in step 7       |
+| `paths.secrets`                | leave as `secrets/gmail-token.json` — set in step 5  |
+| `logging.level`                | `info` for normal operation, `debug` to troubleshoot |
+| `dryRun`                       | **leave `true`** for now; step 10 flips this         |
+
+For polling, the `notification` block looks like:
+
+```yaml
+notification:
+  kind: poll
+  intervalSeconds: 60
+```
 
 ## 5. OAuth — write `secrets/gmail-token.json`
 
@@ -131,7 +159,10 @@ to serve via a symlink so promoting v2 later is a one-line atomic swap:
 ln -sfn model-v1.json models/current.json
 ```
 
-## 8. Register the Gmail watch
+## 8. Register the Gmail watch (Pub/Sub only — skip for polling)
+
+> Polling mode doesn't need a watch; it discovers new mail by calling
+> `users.history.list` on its own timer. Skip to step 9.
 
 ```bash
 npm run gmail:watch
@@ -197,7 +228,8 @@ one already present, per the SPEC boundaries.
 
 ## Ongoing operations
 
-**Refresh the Gmail watch** every few days (cron):
+**Refresh the Gmail watch** every few days (Pub/Sub mode only — polling
+doesn't need this):
 
 ```bash
 0 9 * * * cd /path/to/gmail-smart-tagging && npm run gmail:watch

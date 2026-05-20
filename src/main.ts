@@ -20,6 +20,7 @@ import { buildService, GmailClient, loadCredentials } from "./gmail/client.js";
 import { ModelHolder, ModelHotReloader } from "./model/hotReload.js";
 import { loadModel } from "./model/load.js";
 import { runPipeline } from "./pipeline/run.js";
+import { Poller } from "./poll/poller.js";
 import { HistoryStateStore } from "./pubsub/state.js";
 import {
   Worker,
@@ -84,22 +85,41 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const state = new HistoryStateStore(`${cfg.paths.state}/history.json`);
   const deadletterPath = `${cfg.paths.state}/deadletter.jsonl`;
 
-  const pubsub = new PubSub({ projectId: cfg.pubsub.projectId });
-  const subscription = adaptSubscription(pubsub.subscription(cfg.pubsub.subscription));
+  const pipeline = async (messageId: string) => {
+    const model = holder.get();
+    await runPipeline(messageId, { gmail, model, logger, dryRun: cfg.dryRun });
+  };
 
-  const worker = new Worker({
-    subscription,
-    gmail,
-    state,
-    pipeline: async (messageId: string) => {
-      const model = holder.get();
-      await runPipeline(messageId, { gmail, model, logger, dryRun: cfg.dryRun });
-    },
-    watchedAccount: cfg.gmail.account,
-    deadletterPath,
-    logger,
-  });
-  worker.start();
+  let stopNotifier: () => Promise<void>;
+  if (cfg.notification.kind === "pubsub") {
+    const pubsub = new PubSub({ projectId: cfg.notification.projectId });
+    const subscription = adaptSubscription(
+      pubsub.subscription(cfg.notification.subscription),
+    );
+    const worker = new Worker({
+      subscription,
+      gmail,
+      state,
+      pipeline,
+      watchedAccount: cfg.gmail.account,
+      deadletterPath,
+      logger,
+    });
+    worker.start();
+    stopNotifier = () => worker.stop();
+  } else {
+    const poller = new Poller({
+      gmail,
+      state,
+      pipeline,
+      watchedAccount: cfg.gmail.account,
+      intervalMs: cfg.notification.intervalSeconds * 1000,
+      deadletterPath,
+      logger,
+    });
+    await poller.start();
+    stopNotifier = async () => poller.stop();
+  }
 
   const app = buildHealthApp(new StandardHealthProvider(holder, state));
   const host = options.healthHost ?? "0.0.0.0";
@@ -109,19 +129,18 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   logger.info(
     {
       account: cfg.gmail.account,
-      topic: cfg.pubsub.topic,
-      subscription: cfg.pubsub.subscription,
+      notification: cfg.notification,
       modelVersion: initialModel.modelVersion,
       dryRun: cfg.dryRun,
       healthEndpoint: `http://${host}:${port}/healthz`,
     },
-    "gmail-smart-tagging worker started",
+    "gmail-smart-tagging started",
   );
 
   return async () => {
     logger.info({}, "shutting down");
     reloader.stop();
-    await worker.stop();
+    await stopNotifier();
     await app.close();
   };
 }

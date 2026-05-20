@@ -80,6 +80,9 @@ function makeService(): {
         // No T5 test exercises history — covered by tests/pubsub/.
         list: async () => ({ data: {} }),
       },
+      getProfile: async () => ({
+        data: { emailAddress: "you@example.com", historyId: "0" },
+      }),
       watch: async (p) => {
         calls.watch.push({ args: p });
         return responses.watch;

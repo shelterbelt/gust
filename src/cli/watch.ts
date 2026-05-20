@@ -41,9 +41,16 @@ export async function main(
   const configPath = configFlagIndex >= 0 ? argv[configFlagIndex + 1] : undefined;
 
   const cfg = loadConfig(configPath);
+  if (cfg.notification.kind !== "pubsub") {
+    process.stderr.write(
+      "gmail:watch only applies when notification.kind=pubsub. " +
+        "Polling mode does not need a watch — the poller fetches history changes directly.\n",
+    );
+    return 1;
+  }
   const auth = await loadCredentials(cfg.paths.secrets);
   const gmail = new GmailClient(buildService(auth));
-  const topicName = pubsubTopicName(cfg.pubsub.projectId, cfg.pubsub.topic);
+  const topicName = pubsubTopicName(cfg.notification.projectId, cfg.notification.topic);
 
   const result = await registerWatch({ gmail, topicName });
   const line =

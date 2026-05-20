@@ -51,4 +51,11 @@ export interface HistoryListResponse {
   readonly historyId?: string;
 }
 
+export interface GmailProfile {
+  readonly emailAddress: string;
+  readonly historyId: string;
+  readonly messagesTotal?: number;
+  readonly threadsTotal?: number;
+}
+
 export type MessageFormat = "minimal" | "metadata" | "full" | "raw";

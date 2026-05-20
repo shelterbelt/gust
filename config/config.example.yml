@@ -8,15 +8,28 @@ gmail:
   # the OAuth flow (`python -m training.auth`).
   account: you@example.com
 
-pubsub:
-  # GCP project that hosts the Pub/Sub topic Gmail publishes change
-  # notifications to.
+# How the worker learns about new mail.
+#
+# kind=pubsub: Gmail publishes to a Cloud Pub/Sub topic; the worker holds
+#              a streaming pull subscription. Latency ~seconds. Requires
+#              GCP Pub/Sub setup (see docs/setup.md).
+# kind=poll:   The worker calls users.history.list every intervalSeconds.
+#              No GCP infrastructure beyond the OAuth client — fine for
+#              non-GCP hosts (AWS, homelab). Latency = poll interval.
+notification:
+  kind: pubsub
+  # GCP project that hosts the Pub/Sub topic.
   projectId: your-gcp-project-id
-  # Topic Gmail publishes to (created in the GCP console, granted publish
-  # rights to gmail-api-push@system.gserviceaccount.com).
+  # Topic Gmail publishes to (created in GCP console; gmail-api-push@
+  # service account granted Publisher).
   topic: gmail-watch
-  # Pull subscription the runtime worker holds open against the topic.
+  # Pull subscription the runtime holds open against the topic.
   subscription: gmail-watch-pull
+
+# --- Polling alternative (uncomment + remove the pubsub block above) ---
+# notification:
+#   kind: poll
+#   intervalSeconds: 60
 
 paths:
   # Active model artifact (typically a symlink to models/model-v{N}.json).

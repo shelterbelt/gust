@@ -9,10 +9,31 @@ const VALID_YAML = `
 gmail:
   account: user@example.com
 
-pubsub:
+notification:
+  kind: pubsub
   projectId: my-project
   topic: gmail-watch
   subscription: gmail-watch-pull
+
+paths:
+  model: models/current.json
+  data: data
+  state: data/state
+  secrets: secrets/gmail-token.json
+
+logging:
+  level: info
+
+dryRun: false
+`;
+
+const POLL_YAML = `
+gmail:
+  account: user@example.com
+
+notification:
+  kind: poll
+  intervalSeconds: 30
 
 paths:
   model: models/current.json
@@ -48,9 +69,12 @@ describe("loadConfig", () => {
     const config = loadConfig(p);
 
     expect(config.gmail.account).toBe("user@example.com");
-    expect(config.pubsub.projectId).toBe("my-project");
-    expect(config.pubsub.topic).toBe("gmail-watch");
-    expect(config.pubsub.subscription).toBe("gmail-watch-pull");
+    expect(config.notification.kind).toBe("pubsub");
+    if (config.notification.kind === "pubsub") {
+      expect(config.notification.projectId).toBe("my-project");
+      expect(config.notification.topic).toBe("gmail-watch");
+      expect(config.notification.subscription).toBe("gmail-watch-pull");
+    }
     expect(config.paths.model).toBe("models/current.json");
     expect(config.paths.data).toBe("data");
     expect(config.paths.state).toBe("data/state");
@@ -62,8 +86,17 @@ describe("loadConfig", () => {
   it("loads the committed example config", () => {
     const config = loadConfig("config/config.example.yml");
     expect(config.gmail.account).toBeTruthy();
-    expect(config.pubsub.projectId).toBeTruthy();
+    expect(config.notification.kind).toBe("pubsub");
     expect(config.paths.model).toBeTruthy();
+  });
+
+  it("loads a polling-mode config", () => {
+    const p = writeConfig(POLL_YAML);
+    const config = loadConfig(p);
+    expect(config.notification.kind).toBe("poll");
+    if (config.notification.kind === "poll") {
+      expect(config.notification.intervalSeconds).toBe(30);
+    }
   });
 
   it("throws a clear error when the file does not exist", () => {
@@ -77,7 +110,7 @@ describe("loadConfig", () => {
 
   it("throws a clear error naming the missing field by dotted path", () => {
     const p = writeConfig(VALID_YAML.replace("subscription: gmail-watch-pull", ""));
-    expect(() => loadConfig(p)).toThrow(/pubsub\.subscription/);
+    expect(() => loadConfig(p)).toThrow(/notification\.subscription/);
   });
 
   it("throws a clear error when logging.level is not one of the allowed values", () => {
@@ -108,7 +141,8 @@ describe("loadConfig", () => {
 gmail:
   account: user@example.com
 
-pubsub:
+notification:
+  kind: pubsub
   projectId: 123
   topic: ""
   subscription: gmail-watch-pull
@@ -125,6 +159,8 @@ logging:
 dryRun: false
 `;
     const p = writeConfig(bad);
-    expect(() => loadConfig(p)).toThrow(/pubsub\.projectId.*pubsub\.topic|pubsub\.topic.*pubsub\.projectId/s);
+    expect(() => loadConfig(p)).toThrow(
+      /notification\.projectId.*notification\.topic|notification\.topic.*notification\.projectId/s,
+    );
   });
 });

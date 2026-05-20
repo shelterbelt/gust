@@ -242,9 +242,12 @@ These were the spec's six open questions; all are now decided.
    label can still receive additional predicted labels the user would have
    wanted.
 
-5. **Push vs pull (Pub/Sub):** **pull subscription**. The runtime holds a
-   streaming pull subscription open; no public HTTPS endpoint, reverse proxy,
-   or TLS termination required on the VPS.
+5. **Notification transport:** **Pub/Sub pull subscription** (default) OR
+   **polling** (`users.history.list` on a timer). Both are now supported via
+   the `notification.kind` config discriminator (T22). Polling avoids any
+   GCP infrastructure beyond the OAuth client; trade-off is latency tied to
+   the poll interval. Pub/Sub push is still not supported — no public HTTPS
+   endpoint is required either way.
 
 6. **Threshold conservatism:** a label is enabled only if its F1-optimal
    threshold delivers **precision ≥ 0.85** on the held-out test set; labels

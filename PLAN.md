@@ -422,6 +422,35 @@ training run, `--dry-run` validation, going live.
 - [ ] You've flipped to live and at least one auto-applied label has held up
   without correction.
 
+---
+
+### Phase 7: Platform-agnostic transport (post-PLAN follow-up)
+
+#### Task 22: Polling alternative to Pub/Sub
+**Description:** Add a `notification.kind: "poll"` config branch that
+swaps the Pub/Sub pull worker for a periodic `users.history.list` poller.
+Goal: zero GCP infrastructure beyond the OAuth client, so the runtime can
+ship on AWS, a homelab VPS, or anywhere Node runs without any GCP
+operational footprint.
+- **Acceptance:**
+  - Config discriminated union: `notification.kind: "pubsub" | "poll"`.
+    The `pubsub` branch keeps `projectId/topic/subscription` and the
+    `poll` branch takes `intervalSeconds`.
+  - `Poller` class mirrors the `Worker` boundaries: idempotent pipeline
+    calls, durable cursor in `data/state/history.json`, PermanentError →
+    deadletter + skip, transient error → log + retry next interval.
+  - On first start with no prior state, the poller seeds the cursor via
+    `gmail.getProfile()`.
+  - `npm start` branches on `notification.kind`; `npm run gmail:watch`
+    refuses to run in polling mode (Pub/Sub-only command).
+  - Setup runbook covers both transports.
+- **Verify:** 8 vitest tests cover seeding, empty cycles, full cycles,
+  PermanentError deadlettering, transient logging, history.list failure
+  not advancing the cursor, and `stop()` halting the loop.
+- **Files:** `src/poll/poller.ts`, `src/config/types.ts`,
+  `config/config.example.yml`, `src/main.ts`, `src/cli/watch.ts`,
+  `tests/poll/poller.test.ts`, `docs/setup.md`.
+
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
