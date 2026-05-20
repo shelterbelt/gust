@@ -1,51 +1,235 @@
-# Setup (stub)
+# Setup runbook
 
-> A full runbook lands in T21 (PLAN.md). This file currently documents only
-> what's needed to load the config and OAuth token, since both are referenced
-> by code today.
+End-to-end: `git clone` to "the worker is labeling my mail" in under 30 minutes.
 
-## `config/config.yml`
+Steps 1–4 are one-time Google Cloud / OAuth setup. Steps 5–8 install + train.
+Step 9 is the **dry-run gate** — leave it running for a day before going live.
 
-Copy [`config/config.example.yml`](../config/config.example.yml) to
-`config/config.yml` and edit. The runtime loads `config/config.yml` by
-default; override with the `GST_CONFIG` environment variable.
+---
 
-Fields:
+## 1. Prerequisites
 
-| Field                   | Type    | Meaning                                                                          |
-|-------------------------|---------|----------------------------------------------------------------------------------|
-| `gmail.account`         | string  | The Gmail account being watched.                                                 |
-| `pubsub.projectId`      | string  | GCP project that hosts the Pub/Sub topic.                                        |
-| `pubsub.topic`          | string  | Pub/Sub topic Gmail publishes change notifications to.                           |
-| `pubsub.subscription`   | string  | Pull subscription the runtime worker holds open.                                 |
-| `paths.model`           | string  | Active model artifact path (typically a symlink to `models/model-v{N}.json`).    |
-| `paths.data`            | string  | Training-data cache directory (populated by `make pull-data`).                   |
-| `paths.state`           | string  | Runtime state directory (last processed Gmail historyId, etc.).                  |
-| `paths.secrets`         | string  | Path to the shared OAuth token file. See below.                                  |
-| `logging.level`         | enum    | One of `debug`, `info`, `warn`, `error`.                                         |
-| `dryRun`                | boolean | If true, log would-be label applications instead of calling Gmail's modifyLabels.|
+- Node ≥ 20 and npm
+- Python ≥ 3.11
+- A Google account with the Gmail you want classified
+- A Google Cloud project (free tier covers personal use). Pick or create one
+  at https://console.cloud.google.com/
 
-Validation: missing, mistyped, or out-of-enum fields raise a single readable
-error that lists every problem found, prefixed by the dotted field path.
-
-## `secrets/gmail-token.json`
-
-Written one time by the Python OAuth flow (`python -m training.auth`, T4).
-Shared read-only with the TypeScript runtime. The file is mode `0600` and
-**must never be committed** — the `secrets/` directory is gitignored except
-for `.gitkeep`.
-
-The format is Google's installed-app OAuth credentials:
-
-```jsonc
-{
-  "client_id":     "...apps.googleusercontent.com",
-  "client_secret": "...",
-  "refresh_token": "...",
-  "token_uri":     "https://oauth2.googleapis.com/token",
-  "scopes":        ["https://www.googleapis.com/auth/gmail.modify"]
-}
+```bash
+node --version    # → v20.x or newer
+python3 --version # → Python 3.11 or newer
 ```
 
-Both Python (`google-auth`) and TypeScript (`google-auth-library` /
-`googleapis`) accept this file shape directly.
+## 2. Clone and install
+
+```bash
+git clone <this-repo>
+cd gmail-smart-tagging
+make install      # npm install + python venv + pip install
+make verify       # confirms typecheck + lint + tests are green
+```
+
+## 3. Google Cloud setup
+
+In your GCP project's web console:
+
+**a) Enable the Gmail API.**
+APIs & Services → Library → search "Gmail API" → Enable.
+
+**b) Create an OAuth client.**
+APIs & Services → Credentials → Create Credentials → OAuth client ID.
+
+- Application type: Desktop app.
+- Download the JSON.
+- Save it locally as `secrets/gmail-oauth-client.json` (gitignored).
+- On the OAuth consent screen, add your Gmail address as a test user — until
+  the app is "published" only test users can grant it scopes.
+
+**c) Create a Pub/Sub topic Gmail will publish notifications to.**
+Pub/Sub → Topics → Create Topic. Name it (e.g. `gmail-watch`). Note the full
+resource name shown:
+`projects/<your-project-id>/topics/gmail-watch`.
+
+**d) Grant Gmail permission to publish to that topic.**
+On the topic's page → Permissions → Add Principal:
+
+- New principals: `gmail-api-push@system.gserviceaccount.com`
+- Role: Pub/Sub Publisher
+
+This is the service account Gmail uses to push notifications to your topic.
+
+**e) Create a pull subscription on that topic.**
+Pub/Sub → Subscriptions → Create Subscription.
+
+- Subscription ID (e.g. `gmail-watch-pull`)
+- Topic: the one you just made
+- Delivery type: **Pull**
+- Ack deadline: 60s (default is fine)
+- Message retention: 7 days (default)
+
+You now have everything Google needs: an OAuth client + a Pub/Sub
+publisher (Gmail) → topic → puller (this worker).
+
+## 4. Configure
+
+```bash
+cp config/config.example.yml config/config.yml
+```
+
+Edit `config/config.yml`:
+
+| Field                 | Value                                                |
+|-----------------------|------------------------------------------------------|
+| `gmail.account`       | the Gmail address you'll watch                       |
+| `pubsub.projectId`    | your GCP project ID                                  |
+| `pubsub.topic`        | the topic ID (e.g. `gmail-watch`)                    |
+| `pubsub.subscription` | the subscription ID (e.g. `gmail-watch-pull`)        |
+| `paths.model`         | leave as `models/current.json` — set in step 7       |
+| `paths.secrets`       | leave as `secrets/gmail-token.json` — set in step 5  |
+| `logging.level`       | `info` for normal operation, `debug` to troubleshoot |
+| `dryRun`              | **leave `true`** for now; step 10 flips this         |
+
+## 5. OAuth — write `secrets/gmail-token.json`
+
+```bash
+.venv/bin/python -m training.auth
+```
+
+This opens a browser, asks you to grant the app permission to read and
+modify your Gmail labels, and writes `secrets/gmail-token.json` (mode 0600)
+with the refresh token both the Python trainer and the TS runtime share.
+
+## 6. Initial training run
+
+```bash
+make pull-data          # walks every non-system label, caches data/raw/{id}.json
+make prepare            # featurize → data/prepared/
+make fit VERSION=1      # train OvR L1 LR → models/sklearn-v1.pkl
+make tune VERSION=1     # pick per-label F1-optimal thresholds
+make export VERSION=1   # → models/model-v1.json
+make eval VERSION=1     # readable report (micro/macro F1, top/bottom labels)
+```
+
+Inspect `make eval VERSION=1` output. Reasonable signs:
+
+- Hundreds of user labels found.
+- Most labels above the 30-example cutoff get respectable F1 (> 0.5).
+- A handful of labels disabled because the threshold tuner couldn't hit
+  precision ≥ 0.85 — that's *expected* behavior, not a bug. Those labels
+  simply won't be applied automatically.
+
+If micro-F1 is < 0.5, the training data is probably too thin or the
+labels are too overlapping. Easier to adjust `--min-examples` or skim
+the labels.yml exclude list than to rerun blindly.
+
+## 7. Promote the model
+
+The runtime loads `models/current.json`. Point it at the version you want
+to serve via a symlink so promoting v2 later is a one-line atomic swap:
+
+```bash
+ln -sfn model-v1.json models/current.json
+```
+
+## 8. Register the Gmail watch
+
+```bash
+npm run gmail:watch
+```
+
+This calls `users.watch` on the Pub/Sub topic from your config. Output:
+
+```
+Watch registered: topic=projects/<id>/topics/gmail-watch
+                  historyId=12345
+                  expires=2026-05-24T12:34:56.000Z
+```
+
+Gmail expires the watch every **7 days**. Re-run this command on a cron
+(daily is safe) to refresh it. The command is idempotent.
+
+## 9. Dry-run validation
+
+`config/config.yml` should still have `dryRun: true` from step 4. Start the
+service:
+
+```bash
+npm start
+```
+
+Send yourself a few emails to the watched account. Within ~10 seconds of
+delivery you should see structured log lines like:
+
+```json
+{"level":"info","messageId":"abc","modelVersion":1,"dryRun":true,
+ "predictions":[{"labelId":"Label_NEWSLETTER","score":0.81,"applied":true}, ...],
+ "proposed":["Label_NEWSLETTER"], "alreadyPresent":[], "applied":[],
+ "msg":"applied predictions"}
+```
+
+**Read these for at least a day before going live.** Look for:
+
+- Labels that consistently get the *wrong* prediction → either retrain
+  with more data, exclude the label, or accept that this label isn't
+  a good fit for ML.
+- Labels you wish were applied but aren't → check their precision in
+  `make eval`; they may have been disabled at the floor.
+
+Also test:
+
+```bash
+npm run reclassify -- <messageId>        # one-shot re-run on a specific message
+curl http://localhost:8080/healthz       # liveness + cursor + model version
+```
+
+## 10. Going live
+
+Once you trust the dry-run output:
+
+```yaml
+# config/config.yml
+dryRun: false
+```
+
+Restart `npm start`. New mail now actually gets labels applied
+**additively** — the runtime never removes a label and never re-applies
+one already present, per the SPEC boundaries.
+
+## Ongoing operations
+
+**Refresh the Gmail watch** every few days (cron):
+
+```bash
+0 9 * * * cd /path/to/gmail-smart-tagging && npm run gmail:watch
+```
+
+**Retrain on a schedule.** When you've corrected predictions enough that
+your inbox has new ground truth, bump the version and retrain:
+
+```bash
+make train VERSION=2      # pull → prepare → fit → tune → export
+ln -sfn model-v2.json models/current.json   # atomic promotion
+```
+
+The running worker picks up the new model via the hot-reloader within a
+few seconds — no restart needed.
+
+**Debug a specific prediction:**
+
+```bash
+npm run reclassify -- <messageId> --dry-run
+```
+
+The pipeline runs the same featurization + prediction it would in
+production and prints `proposed`, `alreadyPresent`, and `applied` plus
+the full predictions in the log.
+
+## Troubleshooting
+
+| Symptom                                                  | Likely cause + fix                                                                                       |
+|---|---|
+| `Run python -m training.auth to create it`               | OAuth token missing; step 5.                                                                              |
+| `Watch registered` but no notifications arriving         | `gmail-api-push@system.gserviceaccount.com` missing Publisher role on the topic; redo step 3 (d).         |
+| `permanent` entries piling up in `data/state/deadletter.jsonl` | Inspect them — usually a malformed Pub/Sub payload or a Gmail 404 for a deleted message. Safe to drain.   |
+| `schemaVersion ... not supported`                        | A different version of this repo wrote the artifact; rebuild it with `make train`.                       |
+| `make eval` shows half the labels disabled               | Precision floor too high for the label's data. Lower in `config/training.yml` *only if* you accept noise. |
