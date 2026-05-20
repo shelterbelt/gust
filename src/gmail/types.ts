@@ -36,4 +36,19 @@ export interface WatchResponse {
   readonly expiration: string;
 }
 
+export interface HistoryMessageEntry {
+  readonly message: MessageRef;
+}
+
+export interface HistoryRecord {
+  readonly id: string;
+  readonly messagesAdded?: readonly HistoryMessageEntry[];
+}
+
+export interface HistoryListResponse {
+  readonly history?: readonly HistoryRecord[];
+  readonly nextPageToken?: string;
+  readonly historyId?: string;
+}
+
 export type MessageFormat = "minimal" | "metadata" | "full" | "raw";

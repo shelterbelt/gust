@@ -6,7 +6,9 @@ import { google } from "googleapis";
 import type {
   GmailLabel,
   GmailMessage,
+  HistoryListResponse,
   MessageFormat,
+  MessageRef,
   WatchResponse,
 } from "./types.js";
 
@@ -31,6 +33,14 @@ export interface GmailService {
         id: string;
         requestBody: { addLabelIds?: string[]; removeLabelIds?: string[] };
       }) => Promise<{ data: unknown }>;
+    };
+    history: {
+      list: (params: {
+        userId: string;
+        startHistoryId: string;
+        historyTypes?: string[];
+        pageToken?: string;
+      }) => Promise<{ data: HistoryListResponse }>;
     };
     watch: (params: {
       userId: string;
@@ -133,5 +143,34 @@ export class GmailClient {
 
   async stopWatch(): Promise<void> {
     await this.service.users.stop({ userId: "me" });
+  }
+
+  /**
+   * Page through users.history.list, returning every messageAdded
+   * ref since startHistoryId. Deduplicates message ids that appear
+   * in more than one history record.
+   */
+  async listAddedMessagesSince(startHistoryId: string): Promise<MessageRef[]> {
+    const seen = new Set<string>();
+    const out: MessageRef[] = [];
+    let pageToken: string | undefined;
+    do {
+      const resp = await this.service.users.history.list({
+        userId: "me",
+        startHistoryId,
+        historyTypes: ["messageAdded"],
+        ...(pageToken ? { pageToken } : {}),
+      });
+      for (const record of resp.data.history ?? []) {
+        for (const entry of record.messagesAdded ?? []) {
+          if (!seen.has(entry.message.id)) {
+            seen.add(entry.message.id);
+            out.push(entry.message);
+          }
+        }
+      }
+      pageToken = resp.data.nextPageToken;
+    } while (pageToken);
+    return out;
   }
 }

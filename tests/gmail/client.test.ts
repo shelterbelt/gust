@@ -76,6 +76,10 @@ function makeService(): {
           return responses.messagesModify;
         },
       },
+      history: {
+        // No T5 test exercises history — covered by tests/pubsub/.
+        list: async () => ({ data: {} }),
+      },
       watch: async (p) => {
         calls.watch.push({ args: p });
         return responses.watch;
