@@ -1,4 +1,10 @@
-import { decode as decodeHtmlEntities } from "he";
+// `he` is a CommonJS module whose exports go through a UMD wrapper that Node's
+// ESM named-export detector can't see, so `import { decode } from "he"` throws
+// under native node (tsx papers over it, native node and the build output do
+// not). Import the default and destructure to stay interop-safe everywhere.
+import he from "he";
+
+const { decode: decodeHtmlEntities } = he;
 
 import type { MessagePayload } from "../gmail/types.js";
 
