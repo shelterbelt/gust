@@ -1,0 +1,34 @@
+# Compose file for gmail-smart-tagging.
+#
+# Single service, two roles:
+#   - `docker compose up` runs the long-lived worker (npm start).
+#   - `docker compose run --rm gst <command>` invokes one-shots in the
+#     same image: training, gmail:watch, reclassify, etc.
+#
+# All persistent state — OAuth token, training cache, runtime history
+# cursor, model artifacts — lives on host bind mounts so it survives image
+# rebuilds and container restarts.
+
+services:
+  gst:
+    build: .
+    image: gmail-smart-tagging:latest
+    container_name: gmail-smart-tagging
+    restart: unless-stopped
+    ports:
+      - "8080:8080"  # GET /healthz
+    volumes:
+      # OAuth token. Writable so Python can persist refreshed tokens.
+      - ./secrets:/app/secrets
+      # Training-data cache + runtime cursor + deadletter log.
+      - ./data:/app/data
+      # Model artifacts. The runtime watches models/current.json; promoting
+      # a new model = `ln -sfn model-v2.json models/current.json` on the
+      # host, picked up via fs.watch.
+      - ./models:/app/models
+      # Concrete config.yml from the host (the example.yml is baked in).
+      # Read-only — edits happen on the host, container restarts to apply.
+      - ./config:/app/config:ro
+    environment:
+      # Pin the config path so the entrypoint doesn't fall back to defaults.
+      GST_CONFIG: /app/config/config.yml

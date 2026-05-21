@@ -451,6 +451,28 @@ operational footprint.
   `config/config.example.yml`, `src/main.ts`, `src/cli/watch.ts`,
   `tests/poll/poller.test.ts`, `docs/setup.md`.
 
+#### Task 23: Docker packaging
+**Description:** Single-image, dual-runtime container that ships Node 22 +
+Python 3.11 so both the TS worker and the Python training pipeline run
+from the same image. Persistent state (OAuth token, training cache,
+runtime cursor, model artifacts) lives on host bind mounts so it survives
+image rebuilds and container restarts.
+- **Acceptance:**
+  - `make docker-build` produces `gmail-smart-tagging:latest`.
+  - `make docker-verify` runs the full TS + Python test suite inside the
+    image and passes.
+  - `docker compose up -d` starts the long-running worker; `docker compose
+    run --rm gst <command>` invokes one-shots (training, watch,
+    reclassify) against the same volumes.
+  - Setup runbook covers both OAuth bootstrap paths (host-side OAuth +
+    mount, or port-forwarded OAuth into a one-shot container) and AWS /
+    EC2 deployment notes.
+- **Verify:** `docker build` succeeds; `make docker-verify` runs 100 TS +
+  95 Python tests green inside the image (Python 3.11 in the container,
+  3.13 on the host — parity holds either way).
+- **Files:** `Dockerfile`, `docker-compose.yml`, `.dockerignore`,
+  `Makefile` (docker-* targets), `docs/setup.md`.
+
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |

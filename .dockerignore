@@ -1,0 +1,40 @@
+# Local install artifacts — re-installed inside the image
+node_modules/
+.venv/
+dist/
+
+# Runtime + training state that lives on a mounted volume
+data/
+
+# Secrets — never bake into the image. Mounted at runtime.
+secrets/*
+!secrets/.gitkeep
+
+# Generated model artifacts (except the committed fixture)
+models/*.json
+!models/example.json
+models/sklearn-*.pkl
+models/thresholds-*.json
+models/eval/
+
+# Local cruft
+.git/
+.github/
+.claude/
+.cursor/
+.opencode/
+.agents/
+*.log
+.DS_Store
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# CI / IDE
+.vscode/
+.idea/
+
+# Docker itself
+Dockerfile
+.dockerignore
+docker-compose*.yml

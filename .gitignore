@@ -23,3 +23,6 @@ models/*.json
 # Secrets — never commit
 secrets/*
 !secrets/.gitkeep
+
+# Local runtime config (the example.yml is the committed template)
+config/config.yml

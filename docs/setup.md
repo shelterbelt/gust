@@ -256,6 +256,105 @@ The pipeline runs the same featurization + prediction it would in
 production and prints `proposed`, `alreadyPresent`, and `applied` plus
 the full predictions in the log.
 
+## Running with Docker
+
+The repo ships a `Dockerfile` + `docker-compose.yml` that package both the TS
+worker and the Python training pipeline into a single image (~1 GB; Node 22
++ Python 3.11 + scientific stack). Best for AWS EC2 / Fargate, a homelab box
+running Docker, or any host where you'd rather not install Node and Python
+locally.
+
+### Build
+
+```bash
+make docker-build       # → image gmail-smart-tagging:latest
+make docker-verify      # runs the full TS + Python test suite inside the image
+```
+
+### OAuth bootstrap
+
+Two paths. Pick one.
+
+**A. Run OAuth on the host, mount the token (recommended).**
+Do step 5 of this runbook on your host machine (`make install` + `.venv/bin/python -m training.auth`).
+The token lands at `secrets/gmail-token.json`, which the compose file bind-mounts
+into the container. Skip step 5 inside the container entirely.
+
+**B. Port-forward the OAuth flow into the container.**
+If the host can't run the trainer (no Python, etc.):
+
+```bash
+docker run --rm -it -p 8080:8080 \
+  -v ./secrets:/app/secrets \
+  gmail-smart-tagging:latest .venv/bin/python -m training.auth
+```
+
+Click the localhost link the flow prints — the callback hits 8080 on the
+host, which forwards to the container, which writes the token.
+
+### Train
+
+```bash
+make docker-train VERSION=1   # pull → prepare → fit → tune → export
+```
+
+The compose `gst` service is `--rm` for one-shots, so a training container
+spins up, runs the Make target end-to-end, and exits. The model artifact
+lands in `./models/` on the host because `models/` is bind-mounted.
+
+Then promote on the host (the worker hot-reloads via the bind mount):
+
+```bash
+ln -sfn model-v1.json models/current.json
+```
+
+### Run the worker
+
+```bash
+make docker-up          # detached
+make docker-logs        # follow
+curl http://localhost:8080/healthz
+make docker-down
+```
+
+`config/config.yml` is bind-mounted read-only — edit it on the host and
+restart with `make docker-down && make docker-up` to apply.
+
+### Operations
+
+Same commands as bare-metal, prefixed with `docker compose run --rm gst`:
+
+```bash
+docker compose run --rm gst npm run gmail:watch              # Pub/Sub mode only
+docker compose run --rm gst npm run reclassify -- <id>       # debug one message
+docker compose run --rm gst make eval VERSION=1              # report metrics
+```
+
+Schedule retraining + watch renewal with **host cron**, not anything inside
+the container. Example on Linux:
+
+```cron
+0 9 * * 0  cd /opt/gmail-smart-tagging && make docker-train VERSION=$(date +\%s) && ln -sfn model-$(date +\%s).json models/current.json
+0 9 * * *  cd /opt/gmail-smart-tagging && docker compose run --rm gst npm run gmail:watch
+```
+
+### AWS / EC2 deployment notes
+
+- A `t4g.small` (ARM, 2 vCPU, 2 GiB) is comfortably overpowered for a
+  one-user inbox. `t4g.micro` works for polling mode.
+- Mount `/opt/gmail-smart-tagging/{secrets,data,models}` from EBS so they
+  survive instance replacement.
+- Use the polling transport (`notification.kind: poll`) to avoid the
+  EC2-only-uses-GCP awkwardness; the worker holds no inbound port besides
+  `/healthz`.
+- Build the image in CI (GitHub Actions / CodeBuild) and pull on the host
+  rather than `make docker-build` on the box if you want the EC2 instance
+  to stay small.
+
+ECS Fargate works too — point the service at an EFS volume for
+`secrets/`, `data/`, and `models/`, and run a separate scheduled task for
+`make train`.
+
 ## Troubleshooting
 
 | Symptom                                                  | Likely cause + fix                                                                                       |
@@ -265,3 +364,5 @@ the full predictions in the log.
 | `permanent` entries piling up in `data/state/deadletter.jsonl` | Inspect them — usually a malformed Pub/Sub payload or a Gmail 404 for a deleted message. Safe to drain.   |
 | `schemaVersion ... not supported`                        | A different version of this repo wrote the artifact; rebuild it with `make train`.                       |
 | `make eval` shows half the labels disabled               | Precision floor too high for the label's data. Lower in `config/training.yml` *only if* you accept noise. |
+| (Docker) fs.watch not picking up `current.json` swap     | Linux containers receive inotify; macOS Docker Desktop sometimes doesn't propagate across the VM boundary. Run `make docker-down && make docker-up` to force a reload. |
+| (Docker) Permission denied writing `secrets/` or `data/` | Host directory ownership mismatch. `chown -R $(id -u):$(id -g) secrets data models` on the host, or rebuild with a matching `USER` in the Dockerfile. |
