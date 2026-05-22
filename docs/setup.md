@@ -292,6 +292,40 @@ docker run --rm -it -p 8080:8080 \
 Click the localhost link the flow prints — the callback hits 8080 on the
 host, which forwards to the container, which writes the token.
 
+### Credentials via env (`GST_GMAIL_TOKEN`)
+
+Instead of giving the container a token *file*, you can supply the token
+*inline* through the `GST_GMAIL_TOKEN` env var. When set, it takes precedence
+over `paths.secrets` for both the TS worker and the Python trainer, so you can
+drop the read-write `./secrets` bind-mount entirely — a better fit for secret
+managers (AWS Secrets Manager / SSM, ECS task secrets, Docker/K8s secrets).
+
+You still mint the token once via the OAuth bootstrap above (that step reads
+the downloaded `gmail-oauth-client.json`). Then hand its contents to the
+runtime as an env var:
+
+```bash
+export GST_GMAIL_TOKEN="$(cat secrets/gmail-token.json)"
+```
+
+In `docker-compose.yml`, pass it through and remove the `./secrets` volume:
+
+```yaml
+services:
+  gst:
+    environment:
+      GST_CONFIG: /app/config/config.yml
+      GST_GMAIL_TOKEN: ${GST_GMAIL_TOKEN}   # from your shell or an .env file
+    # volumes:
+    #   - ./secrets:/app/secrets   # no longer needed
+```
+
+With env-supplied credentials, `paths.secrets` in `config.yml` is optional —
+omit it. One behavioral note: token refresh is **in-memory only** in this mode
+(there's no file to write back to). That's safe — the long-lived
+`refresh_token` is what's persisted in the env var and it doesn't rotate on
+refresh; only the short-lived access token does, and re-deriving it is free.
+
 ### Train
 
 ```bash

@@ -208,13 +208,28 @@ describe("GmailClient.stopWatch", () => {
 
 describe("loadCredentials", () => {
   let tmpDir: string;
+  let savedTokenEnv: string | undefined;
+
+  const VALID_TOKEN = {
+    client_id: "x",
+    client_secret: "y",
+    refresh_token: "z",
+    token_uri: "https://oauth2.googleapis.com/token",
+    scopes: ["https://www.googleapis.com/auth/gmail.modify"],
+  };
 
   beforeEach(() => {
     tmpDir = mkdtempSync(join(tmpdir(), "gst-gmail-"));
+    // Isolate file-based tests from a GST_GMAIL_TOKEN that may be set in the
+    // developer's shell; env-based tests opt back in explicitly.
+    savedTokenEnv = process.env.GST_GMAIL_TOKEN;
+    delete process.env.GST_GMAIL_TOKEN;
   });
 
   afterEach(() => {
     rmSync(tmpDir, { recursive: true, force: true });
+    if (savedTokenEnv === undefined) delete process.env.GST_GMAIL_TOKEN;
+    else process.env.GST_GMAIL_TOKEN = savedTokenEnv;
   });
 
   function writeToken(content: object | string): string {
@@ -222,6 +237,33 @@ describe("loadCredentials", () => {
     writeFileSync(p, typeof content === "string" ? content : JSON.stringify(content));
     return p;
   }
+
+  it("loads credentials from GST_GMAIL_TOKEN with no file present", async () => {
+    process.env.GST_GMAIL_TOKEN = JSON.stringify(VALID_TOKEN);
+    const client = await loadCredentials();
+    expect(client.credentials.refresh_token).toBe("z");
+  });
+
+  it("prefers GST_GMAIL_TOKEN over the configured file path", async () => {
+    const p = writeToken({ ...VALID_TOKEN, refresh_token: "from-file" });
+    process.env.GST_GMAIL_TOKEN = JSON.stringify({ ...VALID_TOKEN, refresh_token: "from-env" });
+    const client = await loadCredentials(p);
+    expect(client.credentials.refresh_token).toBe("from-env");
+  });
+
+  it("errors clearly on invalid JSON in GST_GMAIL_TOKEN", async () => {
+    process.env.GST_GMAIL_TOKEN = "{not valid json";
+    await expect(loadCredentials()).rejects.toThrow(/not valid JSON/i);
+  });
+
+  it("errors clearly when GST_GMAIL_TOKEN is missing required fields", async () => {
+    process.env.GST_GMAIL_TOKEN = JSON.stringify({ client_id: "x", client_secret: "y" });
+    await expect(loadCredentials()).rejects.toThrow(/refresh_token/);
+  });
+
+  it("errors clearly when neither GST_GMAIL_TOKEN nor a path is available", async () => {
+    await expect(loadCredentials()).rejects.toThrow(/GST_GMAIL_TOKEN/);
+  });
 
   it("errors clearly when the token file is missing", async () => {
     await expect(loadCredentials(join(tmpDir, "missing.json"))).rejects.toThrow(

@@ -6,6 +6,8 @@ fetch). All writes happen on the TS side at runtime.
 
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 from typing import Any, Literal, TypedDict
 
@@ -14,6 +16,11 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
+
+#: Env var holding the authorized-user token JSON inline — the same shape
+#: this module writes to disk. When set, it takes precedence over the token
+#: file, so a containerized run needs no token file on disk.
+GMAIL_TOKEN_ENV_VAR = "GST_GMAIL_TOKEN"
 
 
 class GmailLabel(TypedDict):
@@ -37,17 +44,37 @@ MessageFormat = Literal["minimal", "metadata", "full", "raw"]
 
 
 def load_credentials(token_path: Path | str) -> Credentials:
-    """Load OAuth credentials from disk, refreshing the access token if needed.
+    """Load OAuth credentials, preferring the GST_GMAIL_TOKEN env var.
 
-    Raises FileNotFoundError pointing at training.auth if the token file is
-    missing. If the credentials are expired and we have a refresh token, the
-    refreshed credentials are written back to the same file (mode 0600).
+    If GST_GMAIL_TOKEN is set, its value is parsed as authorized-user token
+    JSON and used directly; any refresh happens in memory and is never
+    persisted, since there is no file to write (the refresh_token, which is
+    what matters, is stable across refreshes). Otherwise the token is read
+    from `token_path` and a refreshed token is written back to that file
+    (mode 0600).
+
+    Raises FileNotFoundError pointing at training.auth when neither the env
+    var nor the token file is available.
     """
+    raw_env = os.environ.get(GMAIL_TOKEN_ENV_VAR)
+    if raw_env and raw_env.strip():
+        try:
+            info = json.loads(raw_env)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"{GMAIL_TOKEN_ENV_VAR} is set but is not valid JSON: {exc}"
+            ) from exc
+        creds = Credentials.from_authorized_user_info(info, GMAIL_SCOPES)
+        if creds.expired and creds.refresh_token:
+            creds.refresh(Request())  # in-memory only; nothing to persist
+        return creds
+
     p = Path(token_path)
     if not p.exists():
         raise FileNotFoundError(
             f"OAuth token file not found at {p}. "
-            "Run `python -m training.auth` to create it."
+            "Run `python -m training.auth` to create it, "
+            f"or set {GMAIL_TOKEN_ENV_VAR}."
         )
     creds = Credentials.from_authorized_user_file(str(p), GMAIL_SCOPES)
     if creds.expired and creds.refresh_token:
@@ -97,6 +124,7 @@ class GmailClient:
 
 __all__ = [
     "GMAIL_SCOPES",
+    "GMAIL_TOKEN_ENV_VAR",
     "Credentials",
     "GmailClient",
     "GmailLabel",

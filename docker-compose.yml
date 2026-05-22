@@ -22,6 +22,8 @@ services:
       - "8080:8080"  # GET /healthz
     volumes:
       # OAuth token. Writable so Python can persist refreshed tokens.
+      # Not needed if you supply the token via GST_GMAIL_TOKEN below — drop
+      # this line for a file-free, secret-manager-friendly deploy.
       - ./secrets:/app/secrets
       # Training-data cache + runtime cursor + deadletter log.
       - ./data:/app/data
@@ -35,3 +37,7 @@ services:
     environment:
       # Pin the config path so the entrypoint doesn't fall back to defaults.
       GST_CONFIG: /app/config/config.yml
+      # Optional: supply the OAuth token inline instead of mounting ./secrets.
+      # Set GST_GMAIL_TOKEN in your shell or an .env file to the contents of
+      # secrets/gmail-token.json. When set it overrides paths.secrets.
+      # GST_GMAIL_TOKEN: ${GST_GMAIL_TOKEN}

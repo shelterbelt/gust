@@ -61,12 +61,56 @@ interface AuthorizedUserToken {
 }
 
 /**
- * Load OAuth credentials from the shared token file written by
- * `python -m training.auth`. Read-only on the TS side: this function
- * never writes the file. Token refresh happens in memory inside the
- * OAuth2Client and is not persisted back to disk.
+ * Env var holding the authorized-user token JSON inline — the same shape
+ * `python -m training.auth` writes to disk. When set, it takes precedence
+ * over the file at `paths.secrets`, letting a containerized deploy supply
+ * credentials with no token file (and no read-write secrets mount).
  */
-export async function loadCredentials(tokenPath: string): Promise<OAuth2Client> {
+export const GMAIL_TOKEN_ENV_VAR = "GST_GMAIL_TOKEN";
+
+/**
+ * Parse an authorized-user token JSON string and build an OAuth2Client.
+ * `source` is woven into error messages so the caller knows whether a bad
+ * token came from the env var or a file.
+ */
+function buildClientFromToken(raw: string, source: string): OAuth2Client {
+  let token: AuthorizedUserToken;
+  try {
+    token = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`OAuth token from ${source} is not valid JSON: ${(err as Error).message}`);
+  }
+
+  for (const field of ["client_id", "client_secret", "refresh_token"] as const) {
+    if (!token[field]) {
+      throw new Error(`OAuth token from ${source} is missing required field: ${field}.`);
+    }
+  }
+
+  const client = new OAuth2Client(token.client_id, token.client_secret);
+  client.setCredentials({ refresh_token: token.refresh_token });
+  return client;
+}
+
+/**
+ * Load OAuth credentials, preferring the GST_GMAIL_TOKEN env var over the
+ * token file written by `python -m training.auth`. Read-only on the TS side
+ * either way: token refresh happens in memory inside the OAuth2Client and is
+ * never persisted. `tokenPath` is optional — omit it for an env-only deploy.
+ */
+export async function loadCredentials(tokenPath?: string): Promise<OAuth2Client> {
+  const fromEnv = process.env[GMAIL_TOKEN_ENV_VAR];
+  if (fromEnv && fromEnv.trim() !== "") {
+    return buildClientFromToken(fromEnv, `${GMAIL_TOKEN_ENV_VAR} environment variable`);
+  }
+
+  if (!tokenPath) {
+    throw new Error(
+      `No OAuth credentials available: set ${GMAIL_TOKEN_ENV_VAR} or configure ` +
+        "paths.secrets to a token file written by `python -m training.auth`.",
+    );
+  }
+
   let raw: string;
   try {
     raw = await readFile(tokenPath, "utf8");
@@ -74,32 +118,13 @@ export async function loadCredentials(tokenPath: string): Promise<OAuth2Client> 
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       throw new Error(
         `OAuth token file not found at ${tokenPath}. ` +
-          "Run `python -m training.auth` to create it.",
+          `Run \`python -m training.auth\` to create it, or set ${GMAIL_TOKEN_ENV_VAR}.`,
       );
     }
     throw err;
   }
 
-  let token: AuthorizedUserToken;
-  try {
-    token = JSON.parse(raw);
-  } catch (err) {
-    throw new Error(
-      `OAuth token file at ${tokenPath} is not valid JSON: ${(err as Error).message}`,
-    );
-  }
-
-  for (const field of ["client_id", "client_secret", "refresh_token"] as const) {
-    if (!token[field]) {
-      throw new Error(
-        `OAuth token file at ${tokenPath} is missing required field: ${field}.`,
-      );
-    }
-  }
-
-  const client = new OAuth2Client(token.client_id, token.client_secret);
-  client.setCredentials({ refresh_token: token.refresh_token });
-  return client;
+  return buildClientFromToken(raw, `file ${tokenPath}`);
 }
 
 export function buildService(auth: OAuth2Client): GmailService {

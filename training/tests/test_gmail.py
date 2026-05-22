@@ -125,6 +125,12 @@ class TestGetMessage:
 
 
 class TestLoadCredentials:
+    @pytest.fixture(autouse=True)
+    def _clear_token_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """File-based tests must not see a GST_GMAIL_TOKEN from the shell;
+        env-based tests opt back in explicitly via monkeypatch.setenv."""
+        monkeypatch.delenv("GST_GMAIL_TOKEN", raising=False)
+
     def test_errors_clearly_when_token_file_missing(self, tmp_path: Path) -> None:
         with pytest.raises(FileNotFoundError, match="training.auth"):
             load_credentials(tmp_path / "missing.json")
@@ -174,3 +180,73 @@ class TestLoadCredentials:
 
         fake_creds.refresh.assert_not_called()
         assert token.read_text() == original_text
+
+    # ---- GST_GMAIL_TOKEN env var --------------------------------------
+
+    _ENV_TOKEN = {
+        "client_id": "x",
+        "client_secret": "y",
+        "refresh_token": "z",
+        "token_uri": "https://oauth2.googleapis.com/token",
+        "scopes": GMAIL_SCOPES,
+    }
+
+    def test_loads_from_env_var_without_touching_disk(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("GST_GMAIL_TOKEN", json.dumps(self._ENV_TOKEN))
+        missing = tmp_path / "token.json"  # deliberately never created
+
+        fake_creds = MagicMock(expired=False, refresh_token="z")
+        with patch.object(
+            gmail_mod.Credentials,
+            "from_authorized_user_info",
+            return_value=fake_creds,
+        ) as from_info:
+            creds = load_credentials(missing)
+
+        assert creds is fake_creds
+        from_info.assert_called_once_with(self._ENV_TOKEN, GMAIL_SCOPES)
+        assert not missing.exists()  # env path never reads or writes a file
+
+    def test_env_var_takes_precedence_over_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        token = tmp_path / "token.json"
+        token.write_text(json.dumps({"client_id": "from-file"}))
+        monkeypatch.setenv("GST_GMAIL_TOKEN", json.dumps(self._ENV_TOKEN))
+
+        with patch.object(
+            gmail_mod.Credentials,
+            "from_authorized_user_info",
+            return_value=MagicMock(expired=False),
+        ), patch.object(
+            gmail_mod.Credentials, "from_authorized_user_file"
+        ) as from_file:
+            load_credentials(token)
+
+        from_file.assert_not_called()
+
+    def test_env_var_refresh_is_not_persisted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("GST_GMAIL_TOKEN", json.dumps(self._ENV_TOKEN))
+        missing = tmp_path / "token.json"
+
+        fake_creds = MagicMock(expired=True, refresh_token="z")
+        with patch.object(
+            gmail_mod.Credentials,
+            "from_authorized_user_info",
+            return_value=fake_creds,
+        ):
+            load_credentials(missing)
+
+        fake_creds.refresh.assert_called_once()  # refreshed in memory only
+        assert not missing.exists()  # nothing written back
+
+    def test_errors_clearly_on_invalid_json_in_env(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("GST_GMAIL_TOKEN", "{not valid json")
+        with pytest.raises(ValueError, match="not valid JSON"):
+            load_credentials("ignored.json")

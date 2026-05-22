@@ -37,7 +37,9 @@ export const ConfigSchema = z.object({
     model: z.string().min(1),
     data: z.string().min(1),
     state: z.string().min(1),
-    secrets: z.string().min(1),
+    // Optional: the OAuth token file. Omit it when supplying credentials via
+    // the GST_GMAIL_TOKEN env var instead (see gmail/client.ts).
+    secrets: z.string().min(1).optional(),
   }),
   logging: z.object({
     level: LogLevel,

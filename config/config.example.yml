@@ -40,6 +40,8 @@ paths:
   state: data/state
   # OAuth refresh-token file shared between the Python trainer and the TS
   # runtime. Written by `python -m training.auth`; read-only on the TS side.
+  # OPTIONAL: omit this line entirely if you supply the token inline via the
+  # GST_GMAIL_TOKEN env var instead (see docs/setup.md "Credentials via env").
   secrets: secrets/gmail-token.json
 
 logging:
