@@ -87,6 +87,13 @@ tune: $(PYTEST)
 export: $(PYTEST)
 	$(PYTHON) -m training.export --version $(VERSION)
 
+# Promote a trained artifact: upload model-v$(VERSION).json + overwrite
+# current.json in $GST_ARTIFACTS_BUCKET. Kept separate from `train` so the
+# operator can review `make eval` before promoting; the trainer CronJob
+# chains `train` then `publish` for hands-off weekly retrains.
+publish: $(PYTEST)
+	$(PYTHON) -m training.publish --version $(VERSION)
+
 # Composes the full retrain. Halts on any step's nonzero exit because
 # each line is its own recipe.
 train: pull-data prepare fit tune export
@@ -100,10 +107,19 @@ clean:
 
 # ---- Docker -------------------------------------------------------------
 
-.PHONY: docker-build docker-up docker-down docker-logs docker-verify docker-train docker-shell
+.PHONY: docker-build docker-build-worker docker-build-trainer docker-up docker-down docker-logs docker-verify docker-train docker-shell
 
+# Combined all-in-one image — local dev + `make docker-verify`/`docker-train`.
 docker-build:
 	docker build -t gmail-smart-tagging:latest .
+
+# Split images for cloud deploy (Suga worker + GKE trainer CronJob). Tag +
+# push to Artifact Registry at deploy time; see docs/deploy-suga-gcp.md.
+docker-build-worker:
+	docker build -f Dockerfile.worker -t gmail-smart-tagging-worker:latest .
+
+docker-build-trainer:
+	docker build -f Dockerfile.trainer -t gmail-smart-tagging-trainer:latest .
 
 docker-up:
 	docker compose up -d

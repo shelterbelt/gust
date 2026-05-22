@@ -1,6 +1,7 @@
 google-api-python-client>=2.100
 google-auth>=2.30
 google-auth-oauthlib>=1.2
+google-cloud-storage>=2.18
 numpy>=1.26
 scikit-learn>=1.5
 scipy>=1.13

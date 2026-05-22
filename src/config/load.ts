@@ -1,14 +1,42 @@
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { parse as parseYaml, YAMLParseError } from "yaml";
 import { z } from "zod";
 
+import { downloadObject, isGsUri, type ObjectStore } from "../cloud/gcs.js";
 import {
   CONFIG_ENV_VAR,
   ConfigSchema,
   DEFAULT_CONFIG_PATH,
   type Config,
 } from "./types.js";
+
+/**
+ * Resolve a config source to a local path. A `gs://…` source (passed directly
+ * or via GST_CONFIG) is downloaded to a temp file and that path is returned;
+ * a local path is returned unchanged. This is what lets a deploy ship config
+ * in a bucket and reconfigure by reuploading + restarting — no image rebuild.
+ */
+export async function resolveConfigSource(
+  source?: string,
+  store?: ObjectStore,
+): Promise<string> {
+  const chosen = source ?? process.env[CONFIG_ENV_VAR] ?? DEFAULT_CONFIG_PATH;
+  if (!isGsUri(chosen)) return chosen;
+  const dest = join(tmpdir(), "gst-config.yml");
+  await downloadObject(chosen, dest, store);
+  return dest;
+}
+
+/** Async config load that first resolves a `gs://` source to a local file. */
+export async function loadConfigResolved(
+  source?: string,
+  store?: ObjectStore,
+): Promise<Config> {
+  return loadConfig(await resolveConfigSource(source, store));
+}
 
 export function loadConfig(path?: string): Config {
   const resolvedPath = path ?? process.env[CONFIG_ENV_VAR] ?? DEFAULT_CONFIG_PATH;

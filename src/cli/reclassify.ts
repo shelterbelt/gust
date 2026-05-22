@@ -12,7 +12,7 @@
 
 import process from "node:process";
 
-import { loadConfig } from "../config/load.js";
+import { loadConfigResolved } from "../config/load.js";
 import { buildService, GmailClient, loadCredentials } from "../gmail/client.js";
 import { loadModel } from "../model/load.js";
 import { runPipeline } from "../pipeline/run.js";
@@ -78,7 +78,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     return 2;
   }
 
-  const cfg = loadConfig(parsed.configPath);
+  const cfg = await loadConfigResolved(parsed.configPath);
   const auth = await loadCredentials(cfg.paths.secrets);
   const gmail = new GmailClient(buildService(auth));
   const model = await loadModel(cfg.paths.model);

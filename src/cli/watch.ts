@@ -9,7 +9,7 @@
 
 import process from "node:process";
 
-import { loadConfig } from "../config/load.js";
+import { loadConfigResolved } from "../config/load.js";
 import { buildService, GmailClient, loadCredentials } from "../gmail/client.js";
 import type { WatchResponse } from "../gmail/types.js";
 import type { Logger } from "../pubsub/worker.js";
@@ -40,7 +40,7 @@ export async function main(
   const configFlagIndex = argv.indexOf("--config");
   const configPath = configFlagIndex >= 0 ? argv[configFlagIndex + 1] : undefined;
 
-  const cfg = loadConfig(configPath);
+  const cfg = await loadConfigResolved(configPath);
   if (cfg.notification.kind !== "pubsub") {
     process.stderr.write(
       "gmail:watch only applies when notification.kind=pubsub. " +

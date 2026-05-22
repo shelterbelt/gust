@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config/load.js";
+import type { ObjectStore } from "../../src/cloud/gcs.js";
+import { loadConfig, loadConfigResolved } from "../../src/config/load.js";
 
 const VALID_YAML = `
 gmail:
@@ -90,6 +91,13 @@ describe("loadConfig", () => {
     expect(config.paths.model).toBeTruthy();
   });
 
+  it("loads a config without paths.secrets (credentials supplied via env)", () => {
+    const p = writeConfig(VALID_YAML.replace("\n  secrets: secrets/gmail-token.json", ""));
+    const config = loadConfig(p);
+    expect(config.paths.secrets).toBeUndefined();
+    expect(config.paths.model).toBe("models/current.json");
+  });
+
   it("loads a polling-mode config", () => {
     const p = writeConfig(POLL_YAML);
     const config = loadConfig(p);
@@ -134,6 +142,39 @@ describe("loadConfig", () => {
       if (oldEnv === undefined) delete process.env.GST_CONFIG;
       else process.env.GST_CONFIG = oldEnv;
     }
+  });
+
+  // ---- loadConfigResolved: gs:// source -----------------------------------
+
+  it("loadConfigResolved reads a local path without touching the store", async () => {
+    const p = writeConfig(VALID_YAML);
+    const throwingStore: ObjectStore = {
+      async download() {
+        throw new Error("store should not be used for a local path");
+      },
+      async getGeneration() {
+        return "1";
+      },
+    };
+    const config = await loadConfigResolved(p, throwingStore);
+    expect(config.gmail.account).toBe("user@example.com");
+  });
+
+  it("loadConfigResolved downloads a gs:// config then parses it", async () => {
+    const downloads: string[] = [];
+    const store: ObjectStore = {
+      async download(loc, destPath) {
+        downloads.push(`${loc.bucket}/${loc.object}`);
+        writeFileSync(destPath, VALID_YAML);
+      },
+      async getGeneration() {
+        return "1";
+      },
+    };
+    const config = await loadConfigResolved("gs://gst-artifacts/config/config.yml", store);
+    expect(downloads).toEqual(["gst-artifacts/config/config.yml"]);
+    expect(config.gmail.account).toBe("user@example.com");
+    expect(config.notification.kind).toBe("pubsub");
   });
 
   it("reports every validation problem in one message when multiple fields are bad", () => {

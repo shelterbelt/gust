@@ -1,0 +1,30 @@
+# gmail-smart-tagging — training image (Python only).
+#
+# Runs the batch pipeline on a schedule (GKE CronJob): `make train VERSION=N`
+# (pull → prepare → fit → tune → export) then `make publish VERSION=N`
+# (upload model-v{N}.json + overwrite current.json in $GST_ARTIFACTS_BUCKET).
+# Never long-running. The worker consumes the published current.json — the
+# only coupling between training and labeling.
+#
+# Full bookworm (not slim) so scikit-learn/scipy OpenMP runtime libs are present.
+# Pinned amd64 for the GKE deploy target.
+
+FROM --platform=linux/amd64 python:3.11-bookworm
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends make ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Prebuild the .venv the Makefile targets expect ($(VENV)/bin/python, /pytest).
+# requirements-dev.txt pulls in requirements.txt (incl. google-cloud-storage).
+COPY requirements.txt requirements-dev.txt pyproject.toml ruff.toml ./
+RUN python3 -m venv .venv \
+    && .venv/bin/pip install --upgrade pip \
+    && .venv/bin/pip install --no-cache-dir -r requirements-dev.txt
+
+COPY Makefile ./
+COPY training/ ./training/
+
+# Default prints targets; the CronJob overrides with `make train`/`make publish`.
+CMD ["make", "help"]

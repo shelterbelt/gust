@@ -15,8 +15,10 @@ import process from "node:process";
 import { PubSub, type Subscription, type Message } from "@google-cloud/pubsub";
 import pino from "pino";
 
-import { loadConfig } from "./config/load.js";
+import { downloadObject, isGsUri } from "./cloud/gcs.js";
+import { loadConfigResolved } from "./config/load.js";
 import { buildService, GmailClient, loadCredentials } from "./gmail/client.js";
+import { GcsModelSync } from "./model/gcsSync.js";
 import { ModelHolder, ModelHotReloader } from "./model/hotReload.js";
 import { loadModel } from "./model/load.js";
 import { runPipeline } from "./pipeline/run.js";
@@ -71,16 +73,37 @@ export interface RunOptions {
 }
 
 export async function run(options: RunOptions = {}): Promise<() => Promise<void>> {
-  const cfg = loadConfig(options.configPath);
+  const cfg = await loadConfigResolved(options.configPath);
   const logger = pinoLogger(cfg.logging.level);
 
   const auth = await loadCredentials(cfg.paths.secrets);
   const gmail = new GmailClient(buildService(auth));
 
+  // Model source: a gs:// URI (cloud) is mirrored to cfg.paths.model and kept
+  // fresh by GcsModelSync (poll → download → reload). Otherwise the local path
+  // is watched via fs.watch, exactly as before.
+  const modelUri = process.env.GST_MODEL_URI;
+  if (isGsUri(modelUri)) {
+    await downloadObject(modelUri, cfg.paths.model);
+  }
   const initialModel = await loadModel(cfg.paths.model);
   const holder = new ModelHolder(initialModel);
   const reloader = new ModelHotReloader({ path: cfg.paths.model, holder, logger });
-  reloader.start();
+
+  let stopModelSync: () => void = () => {};
+  if (isGsUri(modelUri)) {
+    const sync = new GcsModelSync({
+      uri: modelUri,
+      destPath: cfg.paths.model,
+      onChange: () => reloader.reload(),
+      logger,
+    });
+    await sync.primeBaseline();
+    sync.start();
+    stopModelSync = () => sync.stop();
+  } else {
+    reloader.start();
+  }
 
   const state = new HistoryStateStore(`${cfg.paths.state}/history.json`);
   const deadletterPath = `${cfg.paths.state}/deadletter.jsonl`;
@@ -140,6 +163,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   return async () => {
     logger.info({}, "shutting down");
     reloader.stop();
+    stopModelSync();
     await stopNotifier();
     await app.close();
   };

@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+
+import type { GsLocation, ObjectStore } from "../../src/cloud/gcs.js";
+import { GcsModelSync } from "../../src/model/gcsSync.js";
+import type { Logger } from "../../src/pubsub/worker.js";
+
+const silentLogger: Logger = { info() {}, warn() {}, error() {} };
+
+/** Fake store with a settable generation and a one-shot failure switch. */
+function makeStore(): {
+  store: ObjectStore;
+  setGeneration: (g: string) => void;
+  failNext: () => void;
+  downloads: { loc: GsLocation; dest: string }[];
+} {
+  let generation = "1";
+  let fail = false;
+  const downloads: { loc: GsLocation; dest: string }[] = [];
+  const store: ObjectStore = {
+    async getGeneration() {
+      if (fail) {
+        fail = false;
+        throw new Error("transient GCS error");
+      }
+      return generation;
+    },
+    async download(loc, dest) {
+      downloads.push({ loc, dest });
+    },
+  };
+  return {
+    store,
+    setGeneration: (g) => {
+      generation = g;
+    },
+    failNext: () => {
+      fail = true;
+    },
+    downloads,
+  };
+}
+
+function makeSync(store: ObjectStore, onChange: () => Promise<void>): GcsModelSync {
+  return new GcsModelSync({
+    uri: "gs://gst-artifacts/models/current.json",
+    destPath: "/tmp/current.json",
+    onChange,
+    logger: silentLogger,
+    store,
+  });
+}
+
+describe("GcsModelSync", () => {
+  it("does nothing when the generation is unchanged since the baseline", async () => {
+    const { store, downloads } = makeStore();
+    let changes = 0;
+    const sync = makeSync(store, async () => {
+      changes++;
+    });
+
+    await sync.primeBaseline();
+    await sync.poll();
+
+    expect(downloads).toHaveLength(0);
+    expect(changes).toBe(0);
+  });
+
+  it("downloads to destPath and fires onChange when the generation changes", async () => {
+    const { store, setGeneration, downloads } = makeStore();
+    let changes = 0;
+    const sync = makeSync(store, async () => {
+      changes++;
+    });
+
+    await sync.primeBaseline(); // baseline generation "1"
+    setGeneration("2");
+    await sync.poll();
+
+    expect(downloads).toEqual([
+      {
+        loc: { bucket: "gst-artifacts", object: "models/current.json" },
+        dest: "/tmp/current.json",
+      },
+    ]);
+    expect(changes).toBe(1);
+
+    // A subsequent poll with no further change is a no-op.
+    await sync.poll();
+    expect(downloads).toHaveLength(1);
+    expect(changes).toBe(1);
+  });
+
+  it("swallows store errors and does not fire onChange", async () => {
+    const { store, failNext } = makeStore();
+    let changes = 0;
+    const sync = makeSync(store, async () => {
+      changes++;
+    });
+
+    failNext();
+    await expect(sync.poll()).resolves.toBeUndefined();
+    expect(changes).toBe(0);
+  });
+});
