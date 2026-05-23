@@ -18,7 +18,7 @@ import pino from "pino";
 import { downloadObject, isGsUri } from "./cloud/gcs.js";
 import { loadConfigResolved } from "./config/load.js";
 import { buildService, GmailClient, loadCredentials } from "./gmail/client.js";
-import { GcsModelSync } from "./model/gcsSync.js";
+import { GcsModelSync, resolvePollIntervalMs } from "./model/gcsSync.js";
 import { ModelHolder, ModelHotReloader } from "./model/hotReload.js";
 import { loadModel } from "./model/load.js";
 import { runPipeline } from "./pipeline/run.js";
@@ -97,6 +97,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
       destPath: cfg.paths.model,
       onChange: () => reloader.reload(),
       logger,
+      intervalMs: resolvePollIntervalMs(process.env),
     });
     await sync.primeBaseline();
     sync.start();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GsLocation, ObjectStore } from "../../src/cloud/gcs.js";
-import { GcsModelSync } from "../../src/model/gcsSync.js";
+import { GcsModelSync, resolvePollIntervalMs } from "../../src/model/gcsSync.js";
 import type { Logger } from "../../src/pubsub/worker.js";
 
 const silentLogger: Logger = { info() {}, warn() {}, error() {} };
@@ -100,5 +100,21 @@ describe("GcsModelSync", () => {
     failNext();
     await expect(sync.poll()).resolves.toBeUndefined();
     expect(changes).toBe(0);
+  });
+});
+
+describe("resolvePollIntervalMs", () => {
+  it("defaults to 30s when GST_MODEL_POLL_SECONDS is unset", () => {
+    expect(resolvePollIntervalMs({})).toBe(30_000);
+  });
+
+  it("converts a positive integer to milliseconds", () => {
+    expect(resolvePollIntervalMs({ GST_MODEL_POLL_SECONDS: "10" })).toBe(10_000);
+  });
+
+  it("ignores non-numeric, zero, or negative values and falls back to the default", () => {
+    expect(resolvePollIntervalMs({ GST_MODEL_POLL_SECONDS: "abc" })).toBe(30_000);
+    expect(resolvePollIntervalMs({ GST_MODEL_POLL_SECONDS: "0" })).toBe(30_000);
+    expect(resolvePollIntervalMs({ GST_MODEL_POLL_SECONDS: "-5" })).toBe(30_000);
   });
 });

@@ -264,6 +264,11 @@ worker and the Python training pipeline into a single image (~1 GB; Node 22
 running Docker, or any host where you'd rather not install Node and Python
 locally.
 
+> **Deploying to GKE via Suga?** The combined image is for local dev and
+> single-host runs. The cloud topology uses two slimmer images
+> (`Dockerfile.worker`, `Dockerfile.trainer`) plus GKE CronJobs and a GCS
+> bucket for config/model. See [`deploy-suga-gcp.md`](./deploy-suga-gcp.md).
+
 ### Build
 
 ```bash

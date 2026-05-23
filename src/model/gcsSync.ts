@@ -12,6 +12,22 @@
 import { downloadObject, getGeneration, type ObjectStore } from "../cloud/gcs.js";
 import type { Logger } from "../pubsub/worker.js";
 
+/** Default model poll cadence when GST_MODEL_POLL_SECONDS is unset/invalid. */
+const DEFAULT_POLL_INTERVAL_MS = 30_000;
+
+/**
+ * Resolve the model poll interval (ms) from GST_MODEL_POLL_SECONDS. A positive
+ * integer number of seconds is honored; anything else (unset, non-numeric,
+ * zero, negative) falls back to the 30s default.
+ */
+export function resolvePollIntervalMs(env: NodeJS.ProcessEnv): number {
+  const raw = env.GST_MODEL_POLL_SECONDS;
+  if (raw === undefined) return DEFAULT_POLL_INTERVAL_MS;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds <= 0) return DEFAULT_POLL_INTERVAL_MS;
+  return Math.floor(seconds) * 1000;
+}
+
 export interface GcsModelSyncDeps {
   /** Source object, e.g. gs://gst-artifacts/models/current.json. */
   readonly uri: string;
@@ -43,7 +59,7 @@ export class GcsModelSync {
   }
 
   start(): void {
-    const intervalMs = this.deps.intervalMs ?? 30_000;
+    const intervalMs = this.deps.intervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.timer = setInterval(() => {
       void this.poll();
     }, intervalMs);

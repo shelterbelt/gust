@@ -1,0 +1,71 @@
+# Trainer CronJob — weekly retrain + publish.
+#
+# Uses the TRAINER image. Runs the full pipeline (`make train`: pull → prepare
+# → fit → tune → export) then `make publish`, which overwrites
+# gs://BUCKET/models/current.json. The worker polls that object's generation and
+# hot-reloads within its poll interval (~30s) — the model artifact is the only
+# coupling between training and labeling.
+#
+# VERSION is stamped from the run date (YYYYMMDD) so each retrain keeps a
+# distinct models/model-v{N}.json history while current.json tracks the latest.
+#
+# Placeholders to substitute before `kubectl apply` (see docs/deploy-suga-gcp.md):
+#   REGION-docker.pkg.dev/PROJECT_ID/REPO/gmail-smart-tagging-trainer:TAG
+#   BUCKET                            (GST_ARTIFACTS_BUCKET — name only, no gs://)
+#   gst-trainer                       (KSA bound to the gst-trainer GSA via Workload Identity)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: gst-trainer
+  labels:
+    app: gmail-smart-tagging
+    component: trainer
+spec:
+  schedule: "0 9 * * 0" # weekly, Sunday 09:00 UTC
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid # a retrain must never overlap another
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600 # 1h ceiling on a retrain
+      template:
+        metadata:
+          labels:
+            app: gmail-smart-tagging
+            component: trainer
+        spec:
+          # KSA bound to the gst-trainer GSA (roles/storage.objectAdmin on the
+          # bucket — it must overwrite current.json).
+          serviceAccountName: gst-trainer
+          restartPolicy: OnFailure
+          containers:
+            - name: trainer
+              image: REGION-docker.pkg.dev/PROJECT_ID/REPO/gmail-smart-tagging-trainer:TAG
+              # train then publish, chained so publish only runs on a clean
+              # train. VERSION is the run date; -e fails the job on either step.
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -e
+                  VERSION="$(date +%Y%m%d)"
+                  make train VERSION="$VERSION"
+                  make publish VERSION="$VERSION"
+              env:
+                # Publish target bucket (name only — publish.py prefixes models/).
+                - name: GST_ARTIFACTS_BUCKET
+                  value: BUCKET
+                # Gmail OAuth token for `make pull-data`.
+                - name: GST_GMAIL_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: gst-gmail-token
+                      key: token
+              resources:
+                requests:
+                  cpu: "500m"
+                  memory: "1Gi"
+                limits:
+                  memory: "2Gi"

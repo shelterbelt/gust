@@ -52,3 +52,11 @@ logging:
 # applications instead of calling Gmail's modifyLabels. Flip this to false
 # only after a dry-run window you trust.
 dryRun: true
+
+# --- Cloud deploy (GKE via Suga) — env vars, not config keys ----------------
+# All opt-in; unset = the local-path behavior above. See docs/deploy-suga-gcp.md.
+#   GST_CONFIG=gs://BUCKET/config/config.yml         pull this file from a bucket at boot
+#   GST_MODEL_URI=gs://BUCKET/models/current.json    mirror + hot-reload the model
+#   GST_GMAIL_TOKEN='{...}'                           OAuth token inline (omit paths.secrets)
+#   GST_ARTIFACTS_BUCKET=BUCKET                       trainer publish target (trainer only)
+#   GST_MODEL_POLL_SECONDS=30                         model poll cadence (optional)
