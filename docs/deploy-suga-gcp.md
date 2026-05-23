@@ -244,7 +244,42 @@ kubectl apply -f deploy/cron-train.yaml   # weekly retrain + publish
   re-registers the Gmail watch before its ~7-day expiry. Skip it in poll mode.
 - **`gst-trainer`** (trainer image, `0 9 * * 0`) runs `make train` then
   `make publish` with `VERSION=$(date +%Y%m%d)`, overwriting `current.json`.
-  `concurrencyPolicy: Forbid` keeps retrains from overlapping.
+  `concurrencyPolicy: Forbid` keeps retrains from overlapping. `make publish`
+  also uploads `eval/latest.json` for the UI's training panel.
+
+---
+
+## 6a. Training control from the UI (optional, Phase 4)
+
+Lets the ops UI trigger a retrain, show run status, and display the latest eval
+metrics. **Optional even when the UI is on**: if the env below is unset, the
+training routes aren't registered and the UI hides the Training tab — the rest
+of the UI works unchanged.
+
+It needs the worker to create a Job from the `gst-trainer` CronJob, which means
+new RBAC for the `gst-worker` KSA:
+
+```bash
+sed 's/NAMESPACE/<your-namespace>/' deploy/rbac-trainer-trigger.yaml | kubectl apply -f -
+```
+
+> ⚠️ **Confirm Suga permits this Role/RoleBinding** on the pod's KSA before
+> relying on it. If it doesn't: leave the training env unset (the feature simply
+> won't appear), or use the **trainer-polls-a-flag fallback** — the worker writes
+> a `retrain-requested` marker to the bucket and the CronJob checks it on its
+> next run (no k8s API access; slower, no on-demand status).
+
+Add to the worker service env (in addition to §5 / §5a):
+
+| Var | Value |
+|-----|-------|
+| `GST_TRAIN_CRONJOB` | `gst-trainer` (the CronJob to clone runs from) |
+| `GST_K8S_NAMESPACE` | the worker's namespace |
+| `GST_ARTIFACTS_BUCKET` | bucket holding `eval/latest.json` (same as the trainer) |
+
+The worker authenticates to the k8s API in-cluster via its KSA; eval metrics are
+read from the bucket via Workload Identity (the same `storage.objectViewer` the
+worker already has).
 
 ---
 

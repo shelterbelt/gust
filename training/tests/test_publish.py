@@ -51,6 +51,28 @@ class TestPublish:
         blobs["models/current.json"].upload_from_filename.assert_called_once_with(local)
         assert uri == "gs://gst-artifacts/models/current.json"
 
+    def test_uploads_eval_when_present(self, tmp_path: Path) -> None:
+        models = _write_model(tmp_path, 3)
+        eval_dir = models / "eval"
+        eval_dir.mkdir()
+        (eval_dir / "v3.json").write_text('{"micro_f1": 0.8, "macro_f1": 0.7}')
+        client, blobs = _client_recording_blobs()
+
+        publish(version=3, models_dir=models, bucket_name="b", client=client)
+
+        assert "eval/latest.json" in blobs
+        blobs["eval/latest.json"].upload_from_filename.assert_called_once_with(
+            str(eval_dir / "v3.json")
+        )
+
+    def test_skips_eval_when_absent(self, tmp_path: Path) -> None:
+        models = _write_model(tmp_path, 3)  # no eval/ dir
+        client, blobs = _client_recording_blobs()
+
+        publish(version=3, models_dir=models, bucket_name="b", client=client)
+
+        assert "eval/latest.json" not in blobs
+
     def test_errors_when_model_missing(self, tmp_path: Path) -> None:
         models = tmp_path / "models"
         models.mkdir()

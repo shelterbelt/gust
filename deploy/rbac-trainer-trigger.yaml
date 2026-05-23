@@ -1,0 +1,47 @@
+# RBAC for the ops UI's training control (Phase 4).
+#
+# Grants the worker's `gst-worker` Kubernetes service account just enough to
+# trigger and observe retrains from the browser:
+#   - create Jobs (a manual run, created from the gst-trainer CronJob template)
+#   - get/list CronJobs (to read the jobTemplate) and Jobs (run status)
+#
+# Namespace-scoped (Role, not ClusterRole) and limited to the batch API group —
+# the worker cannot touch anything else.
+#
+# ⚠️ Confirm Suga permits binding this Role/RoleBinding to the pod's KSA. If it
+# does not, drop the training-trigger feature (the UI hides the tab when it is
+# unconfigured) or use the documented "trainer-polls-a-flag" fallback. See
+# docs/deploy-suga-gcp.md.
+#
+# Substitute NAMESPACE before `kubectl apply` (the namespace the worker +
+# CronJobs run in).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gst-trainer-trigger
+  namespace: NAMESPACE
+  labels:
+    app: gmail-smart-tagging
+rules:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gst-trainer-trigger
+  namespace: NAMESPACE
+  labels:
+    app: gmail-smart-tagging
+subjects:
+  - kind: ServiceAccount
+    name: gst-worker
+    namespace: NAMESPACE
+roleRef:
+  kind: Role
+  name: gst-trainer-trigger
+  apiGroup: rbac.authorization.k8s.io

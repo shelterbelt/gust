@@ -45,6 +45,9 @@ import { registerDeadletterRoutes } from "./ui/routes/deadletter.js";
 import { registerHealthRoutes } from "./ui/routes/health.js";
 import { registerOpsRoutes } from "./ui/routes/ops.js";
 import { registerSettingsRoutes } from "./ui/routes/settings.js";
+import { registerTrainingRoutes } from "./ui/routes/training.js";
+import { readEval } from "./ui/training/eval.js";
+import { createKubeBatch, TrainerControlImpl } from "./ui/training/trainerControl.js";
 
 /** Location of the built SPA. Defaults to ../web/dist relative to this module. */
 function resolveUiDistDir(): string {
@@ -258,6 +261,30 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
       },
       guard,
     );
+
+    // Training control is optional even within the UI: enabled only when the
+    // k8s + bucket env is present. On failure (e.g. not in-cluster) we skip the
+    // routes rather than crash boot — the UI's Training tab then shows
+    // "not enabled". RBAC: deploy/rbac-trainer-trigger.yaml.
+    const trainCronjob = process.env.GST_TRAIN_CRONJOB;
+    const artifactsBucket = process.env.GST_ARTIFACTS_BUCKET;
+    if (trainCronjob && artifactsBucket) {
+      try {
+        const namespace = process.env.GST_K8S_NAMESPACE ?? "default";
+        const control = new TrainerControlImpl(createKubeBatch(namespace), trainCronjob);
+        registerTrainingRoutes(
+          app,
+          { control, readEval: () => readEval(artifactsBucket) },
+          guard,
+        );
+        logger.info({ trainCronjob, namespace }, "training control enabled");
+      } catch (err) {
+        logger.warn(
+          { err: (err as Error).message },
+          "training control unavailable; skipping its routes",
+        );
+      }
+    }
 
     await mountUi(app, { distDir: resolveUiDistDir() });
     logger.info({ publicUrl: uiConfig.publicUrl }, "ops UI enabled");

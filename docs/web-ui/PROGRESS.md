@@ -183,6 +183,48 @@ Plan: [`PLAN-phase3.md`](./PLAN-phase3.md). `make verify` green: 202 TS / 103 Py
 - **Invariant held:** UI-disabled behavior byte-for-byte unchanged (dryRun ==
   cfg.dryRun, no override file). Confirmed by `make verify` green with UI unset.
 
+## Phase 4 — Training control (complete)
+
+Plan: [`PLAN-phase4.md`](./PLAN-phase4.md). `make verify` green: 218 TS / 105 Python.
+
+| # | Task | Status |
+|---|------|--------|
+| T1 | publish.py uploads eval/latest.json | ✅ |
+| T2 | RBAC manifest + deploy doc | ✅ |
+| T3 | TrainerControl (k8s) | ✅ |
+| T4 | Eval reader | ✅ |
+| T5 | Training routes | ✅ |
+| T6 | Training page | ✅ |
+| T7 | Wiring + nav | ✅ |
+
+- `training/publish.py` — also uploads `models/eval/v{N}.json` (written by
+  train.py) → `gs://BUCKET/eval/latest.json` when present. Tests (8 total).
+- `deploy/rbac-trainer-trigger.yaml` — Role (batch: create jobs, get/list
+  jobs+cronjobs) + RoleBinding to `gst-worker`. `docs/deploy-suga-gcp.md` §6a:
+  RBAC apply, `GST_TRAIN_*` env, Suga-RBAC confirm-or-fallback.
+- `src/ui/training/trainerControl.ts` — `TrainerControl` over a narrow `K8sBatch`
+  port (testable `mapRun`/`TrainerControlImpl`) + `createKubeBatch` adapter
+  (@kubernetes/client-node, in-cluster; integration-only). Manual Job =
+  `gst-trainer-manual-<ts>` from the CronJob template. Tests (3).
+- `src/ui/training/eval.ts` — `readEval(bucket)` downloads+parses
+  `eval/latest.json`; missing/corrupt → null. Tests (3).
+- `src/ui/routes/training.ts` — `POST /api/training/run` (409 if active),
+  `GET /api/training/status`, `GET /api/training/eval`. Tests (6).
+- `web/`: `Training.tsx` — Retrain (confirm), runs table (polled), eval panel;
+  graceful "not enabled" on 404. Nav tab added. Tests (4).
+- `src/main.ts` — registers training routes only when `GST_TRAIN_CRONJOB` +
+  `GST_ARTIFACTS_BUCKET` set; k8s init failure logs a warning and skips (no boot
+  crash). Dep: `@kubernetes/client-node`.
+- **Design note:** the Training tab always shows; the page degrades to "not
+  enabled on this deployment" when the routes are absent (simpler + more robust
+  than gating the nav on a health flag).
+- **Deferred (operator-side):** worker image build (no daemon), and the
+  end-to-end retrain (needs the cluster + the confirmed RBAC binding).
+
+**All four phases complete.** The ops UI (opt-in via GST_UI_ENABLED) provides
+monitoring, deadletter recovery, on-demand ops, a dryRun toggle, and training
+control — with the worker byte-for-byte unchanged when disabled.
+
 ## Notes / decisions
 - Single `package.json` for worker + web. Web build tooling is in
   `devDependencies`; the runtime image (`npm ci --omit=dev`) ships only the

@@ -9,6 +9,10 @@ the same bytes. ``current.json`` is the object the runtime worker mirrors via
 GST_MODEL_URI — overwriting it is what promotes the model. There are no
 symlinks in object storage, so current.json is a copy, not a pointer.
 
+If ``models/eval/v{N}.json`` exists (written by training/train.py), it is also
+uploaded to ``gs://{bucket}/eval/latest.json`` so the ops UI can display the
+promoted model's metrics. Absent eval file → skipped (publish still succeeds).
+
 The bucket comes from --bucket or $GST_ARTIFACTS_BUCKET. Credentials come from
 Application Default Credentials (Workload Identity in GKE).
 """
@@ -23,6 +27,7 @@ from pathlib import Path
 from google.cloud import storage
 
 CURRENT_OBJECT = "models/current.json"
+EVAL_CURRENT_OBJECT = "eval/latest.json"
 
 
 def publish(
@@ -47,6 +52,13 @@ def publish(
     bucket = client.bucket(bucket_name)
     bucket.blob(f"models/model-v{version}.json").upload_from_filename(str(local))
     bucket.blob(CURRENT_OBJECT).upload_from_filename(str(local))
+
+    # Surface metrics for the ops UI when train.py wrote them. Optional: an
+    # absent eval file must not fail a publish.
+    eval_local = Path(models_dir) / "eval" / f"v{version}.json"
+    if eval_local.exists():
+        bucket.blob(EVAL_CURRENT_OBJECT).upload_from_filename(str(eval_local))
+
     return f"gs://{bucket_name}/{CURRENT_OBJECT}"
 
 
