@@ -120,6 +120,41 @@ Companion to [`SPEC.md`](./SPEC.md) + [`PLAN.md`](./PLAN.md). Living status for
   suite unchanged); `build:prod` emits `dist/main.js`. Image build deferred (no
   Docker daemon); end-to-end browser sign-in pending the operator's Google client.
 
+## Phase 2 — Deadletter + on-demand ops (complete)
+
+Plan: [`PLAN-phase2.md`](./PLAN-phase2.md). `make verify` green: 188 TS / 103 Python.
+
+| # | Task | Status |
+|---|------|--------|
+| T1 | DeadletterStore | ✅ |
+| T2 | Extract processNotification | ✅ |
+| T3 | GET /api/deadletter | ✅ |
+| T4 | retry + discard | ✅ |
+| T5 | reclassify + watch routes | ✅ |
+| T6 | Deadletter page | ✅ |
+| T7 | Operations page | ✅ |
+| T8 | Wiring + react-router nav | ✅ |
+
+- `src/ui/deadletter.ts` — `DeadletterStore`: parse both writer shapes →
+  normalized `{id, at, source, kind, gmailMessageId?, historyId?, error,
+  retryable}`; `list()`, `remove()` (temp+rename). Tests (7).
+- `src/pubsub/worker.ts` — extracted `processNotification()` (behavior-preserving;
+  worker tests unchanged); retry replays the same code. Test (2).
+- `src/ui/routes/deadletter.ts` — list + retry (dispatch: Gmail-id→runPipeline,
+  notification→processNotification, invalid→not_retryable; succeeded removed) +
+  discard. Tests (8). `src/ui/routes/ops.ts` — reclassify (per-id results) +
+  watch (pubsub-only, poll→409). Tests (5).
+- `web/`: `Deadletter.tsx` (list, per-row Retry disabled when not retryable,
+  Discard), `Operations.tsx` (reclassify form + watch button), `App.tsx`
+  react-router nav across Dashboard/Deadletter/Operations; API client extended.
+  Tests: Deadletter (4), Operations (3), App nav (1). Added RTL `cleanup()` to
+  `test-setup.ts` (web project has no Vitest globals → no auto-cleanup).
+- `src/main.ts` — `classify` (returns ApplyResult) / `pipeline` (void) split;
+  registers deadletter + ops routes with the live pipeline, processNotification
+  replay, and `registerWatch` (pubsub). Dep: `react-router-dom`.
+- **Deferred (unchanged from Phase 1):** worker image build (no daemon),
+  end-to-end browser run (needs the Google OAuth client).
+
 ## Notes / decisions
 - Single `package.json` for worker + web. Web build tooling is in
   `devDependencies`; the runtime image (`npm ci --omit=dev`) ships only the

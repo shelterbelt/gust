@@ -1,0 +1,77 @@
+.ops {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 640px;
+}
+
+.ops-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+}
+
+.ops-card h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.ops-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted, #6b7280);
+}
+
+.ops-card label {
+  font-size: 0.8rem;
+  color: var(--muted, #6b7280);
+}
+
+.ops-card textarea {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.ops-card button {
+  align-self: flex-start;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 6px;
+  background: #111827;
+  color: #fff;
+  cursor: pointer;
+}
+
+.ops-card button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ops-msg {
+  font-size: 0.88rem;
+  color: var(--muted, #6b7280);
+}
+.ops-msg.error {
+  color: #b91c1c;
+}
+
+.ops-results {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.ops-results th,
+.ops-results td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+}

@@ -55,6 +55,53 @@ export interface WorkerDeps {
   now?: () => Date;
 }
 
+/** Inputs to {@link processNotification} — the worker's processing core. */
+export interface ProcessNotificationDeps {
+  gmail: GmailClient;
+  state: HistoryStateStore;
+  pipeline: (messageId: string) => Promise<void>;
+  watchedAccount: string;
+  logger: Logger;
+  now?: () => Date;
+}
+
+/**
+ * Process one Gmail history notification: list the messages added since the
+ * last cursor (falling back to the notification's historyId), run the pipeline
+ * on each, then advance the cursor.
+ *
+ * Extracted from {@link Worker.handle} so the ops-UI deadletter retry can
+ * replay a deadlettered notification through the *exact* same path the live
+ * worker uses — no second implementation to drift. The caller owns transport
+ * concerns (validation, account check, ack/nack/deadletter).
+ */
+export async function processNotification(
+  notification: GmailNotification,
+  deps: ProcessNotificationDeps,
+): Promise<{ processed: number }> {
+  const now = deps.now ?? (() => new Date());
+  const current = await deps.state.read();
+  const startHistoryId = current?.lastHistoryId ?? notification.historyId;
+
+  const newMessages = await deps.gmail.listAddedMessagesSince(startHistoryId);
+  deps.logger.info(
+    { startHistoryId, newCount: newMessages.length },
+    "processing gmail notification",
+  );
+
+  for (const ref of newMessages) {
+    await deps.pipeline(ref.id);
+  }
+
+  await deps.state.write({
+    accountEmail: deps.watchedAccount,
+    lastHistoryId: notification.historyId,
+    lastProcessedAt: now().toISOString(),
+  });
+
+  return { processed: newMessages.length };
+}
+
 export class Worker {
   private readonly now: () => Date;
 
@@ -101,23 +148,13 @@ export class Worker {
     }
 
     try {
-      const current = await this.deps.state.read();
-      const startHistoryId = current?.lastHistoryId ?? notification.historyId;
-
-      const newMessages = await this.deps.gmail.listAddedMessagesSince(startHistoryId);
-      this.deps.logger.info(
-        { msgId: msg.id, startHistoryId, newCount: newMessages.length },
-        "processing pubsub notification",
-      );
-
-      for (const ref of newMessages) {
-        await this.deps.pipeline(ref.id);
-      }
-
-      await this.deps.state.write({
-        accountEmail: this.deps.watchedAccount,
-        lastHistoryId: notification.historyId,
-        lastProcessedAt: this.now().toISOString(),
+      await processNotification(notification, {
+        gmail: this.deps.gmail,
+        state: this.deps.state,
+        pipeline: this.deps.pipeline,
+        watchedAccount: this.deps.watchedAccount,
+        logger: this.deps.logger,
+        now: this.now,
       });
       msg.ack();
     } catch (err) {

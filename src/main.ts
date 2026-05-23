@@ -22,10 +22,13 @@ import { buildService, GmailClient, loadCredentials } from "./gmail/client.js";
 import { GcsModelSync, resolvePollIntervalMs } from "./model/gcsSync.js";
 import { ModelHolder, ModelHotReloader } from "./model/hotReload.js";
 import { loadModel } from "./model/load.js";
+import { registerWatch } from "./cli/watch.js";
+import type { ApplyResult } from "./pipeline/apply.js";
 import { runPipeline } from "./pipeline/run.js";
 import { Poller } from "./poll/poller.js";
 import { HistoryStateStore } from "./pubsub/state.js";
 import {
+  processNotification,
   Worker,
   type Logger,
   type PubsubMessage,
@@ -36,7 +39,10 @@ import { mountUi } from "./ui/app.js";
 import { ActivityBuffer } from "./ui/activity.js";
 import { makeRequireSession, registerAuth } from "./ui/auth.js";
 import { loadUiConfig } from "./ui/config.js";
+import { DeadletterStore } from "./ui/deadletter.js";
+import { registerDeadletterRoutes } from "./ui/routes/deadletter.js";
 import { registerHealthRoutes } from "./ui/routes/health.js";
+import { registerOpsRoutes } from "./ui/routes/ops.js";
 
 /** Location of the built SPA. Defaults to ../web/dist relative to this module. */
 function resolveUiDistDir(): string {
@@ -124,7 +130,11 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const state = new HistoryStateStore(`${cfg.paths.state}/history.json`);
   const deadletterPath = `${cfg.paths.state}/deadletter.jsonl`;
 
-  const pipeline = async (messageId: string) => {
+  // Single classification entry point: runs the pipeline with the live model
+  // and records activity. `classify` returns the ApplyResult (the UI's
+  // reclassify/retry reuse it); `pipeline` is the void-returning form the
+  // worker/poller expect.
+  const classify = async (messageId: string): Promise<ApplyResult> => {
     const model = holder.get();
     const result = await runPipeline(messageId, { gmail, model, logger, dryRun: cfg.dryRun });
     activity?.record({
@@ -135,6 +145,10 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
       dryRun: cfg.dryRun,
       at: new Date().toISOString(),
     });
+    return result;
+  };
+  const pipeline = async (messageId: string): Promise<void> => {
+    await classify(messageId);
   };
 
   let stopNotifier: () => Promise<void>;
@@ -175,6 +189,8 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   // /auth routes, then the SPA + client-side-routing fallback last.
   if (uiConfig && activity) {
     await registerAuth(app, uiConfig);
+    const guard = makeRequireSession(uiConfig);
+
     registerHealthRoutes(
       app,
       {
@@ -183,8 +199,39 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
         dryRun: cfg.dryRun,
         activity,
       },
-      makeRequireSession(uiConfig),
+      guard,
     );
+
+    registerDeadletterRoutes(
+      app,
+      {
+        store: new DeadletterStore(deadletterPath),
+        retryGmailMessage: pipeline,
+        retryNotification: async (historyId) => {
+          await processNotification(
+            { emailAddress: cfg.gmail.account, historyId },
+            { gmail, state, pipeline, watchedAccount: cfg.gmail.account, logger },
+          );
+        },
+      },
+      guard,
+    );
+
+    // Capture the topic name where the union is narrowed (lost inside a closure).
+    const watchTopic =
+      cfg.notification.kind === "pubsub"
+        ? `projects/${cfg.notification.projectId}/topics/${cfg.notification.topic}`
+        : undefined;
+    registerOpsRoutes(
+      app,
+      {
+        notificationKind: cfg.notification.kind,
+        reclassify: classify,
+        registerWatch: watchTopic ? () => registerWatch({ gmail, topicName: watchTopic }) : undefined,
+      },
+      guard,
+    );
+
     await mountUi(app, { distDir: resolveUiDistDir() });
     logger.info({ publicUrl: uiConfig.publicUrl }, "ops UI enabled");
   }

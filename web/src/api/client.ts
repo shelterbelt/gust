@@ -29,9 +29,75 @@ export class UnauthorizedError extends Error {
   }
 }
 
-export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch("/api/health", { credentials: "include" });
+async function apiGet<T>(path: string): Promise<T> {
+  const res = await fetch(path, { credentials: "include" });
   if (res.status === 401) throw new UnauthorizedError();
-  if (!res.ok) throw new Error(`health request failed: ${res.status}`);
-  return (await res.json()) as HealthResponse;
+  if (!res.ok) throw new Error(`${path} failed: ${res.status}`);
+  return (await res.json()) as T;
+}
+
+async function apiPost<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (!res.ok) throw new Error(`${path} failed: ${res.status}`);
+  return (await res.json()) as T;
+}
+
+export async function fetchHealth(): Promise<HealthResponse> {
+  return apiGet<HealthResponse>("/api/health");
+}
+
+// --- Deadletter -------------------------------------------------------------
+
+export interface DeadletterEntry {
+  id: string;
+  at: string;
+  source: "pubsub" | "poll" | "unknown";
+  kind: string;
+  gmailMessageId?: string;
+  historyId?: string;
+  error: string;
+  retryable: boolean;
+}
+
+export interface RetryOutcome {
+  id: string;
+  status: "retried" | "not_retryable" | "failed";
+  error?: string;
+}
+
+export async function fetchDeadletter(): Promise<DeadletterEntry[]> {
+  const { entries } = await apiGet<{ entries: DeadletterEntry[] }>("/api/deadletter");
+  return entries;
+}
+
+export function retryDeadletter(ids: string[]): Promise<{ outcomes: RetryOutcome[]; removed: number }> {
+  return apiPost("/api/deadletter/retry", { ids });
+}
+
+export function discardDeadletter(ids: string[]): Promise<{ removed: number }> {
+  return apiPost("/api/deadletter/discard", { ids });
+}
+
+// --- On-demand ops ----------------------------------------------------------
+
+export interface ReclassifyResult {
+  messageId: string;
+  status: "ok" | "error";
+  proposed?: string[];
+  applied?: string[];
+  error?: string;
+}
+
+export function reclassify(messageIds: string[]): Promise<{ results: ReclassifyResult[] }> {
+  return apiPost("/api/reclassify", { messageIds });
+}
+
+export function registerWatch(): Promise<{ historyId: string; expiration: string | number }> {
+  return apiPost("/api/watch", {});
 }

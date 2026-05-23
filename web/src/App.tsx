@@ -1,22 +1,46 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
 
 import { Dashboard } from "./pages/Dashboard.js";
+import { Deadletter } from "./pages/Deadletter.js";
+import { Operations } from "./pages/Operations.js";
 import "./App.css";
 
 const queryClient = new QueryClient();
 
+const NAV = [
+  { to: "/", label: "Dashboard", end: true },
+  { to: "/deadletter", label: "Deadletter" },
+  { to: "/operations", label: "Operations" },
+];
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="app">
+      <BrowserRouter>
         <header className="app-header">
           <h1>gmail-smart-tagging</h1>
-          <span className="app-subtitle">operations console</span>
+          <nav className="app-nav">
+            {NAV.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => (isActive ? "active" : undefined)}
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
         </header>
         <main className="app-main">
-          <Dashboard />
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/deadletter" element={<Deadletter />} />
+            <Route path="/operations" element={<Operations />} />
+          </Routes>
         </main>
-      </div>
+      </BrowserRouter>
     </QueryClientProvider>
   );
 }
