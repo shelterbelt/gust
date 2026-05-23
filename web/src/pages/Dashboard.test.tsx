@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -30,7 +31,7 @@ function renderDashboard(node: ReactNode) {
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 }
 
-function mockFetch(impl: () => Promise<Response>) {
+function mockFetch(impl: (url: string, init?: RequestInit) => Promise<Response>) {
   vi.stubGlobal("fetch", vi.fn(impl));
 }
 
@@ -67,5 +68,50 @@ describe("Dashboard", () => {
     const onUnauthorized = vi.fn();
     renderDashboard(<Dashboard onUnauthorized={onUnauthorized} />);
     await waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("Dashboard dryRun toggle", () => {
+  /** Serve health with the given dryRun and capture any PUT body. */
+  function mockHealthAndSettings(dryRun: boolean, captured: { body?: unknown }) {
+    mockFetch(async (url, init) => {
+      if (url === "/api/settings/dry-run") {
+        captured.body = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({ dryRun: !dryRun }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ...HEALTH, dryRun }), { status: 200 });
+    });
+  }
+
+  it("switches to Live after confirmation (PUT dryRun:false)", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    const captured: { body?: unknown } = {};
+    mockHealthAndSettings(true, captured);
+    renderDashboard(<Dashboard />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /switch to live/i }));
+    await waitFor(() => expect(captured.body).toEqual({ dryRun: false }));
+  });
+
+  it("does not switch to Live when the confirmation is cancelled", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => false));
+    const captured: { body?: unknown } = {};
+    mockHealthAndSettings(true, captured);
+    renderDashboard(<Dashboard />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /switch to live/i }));
+    expect(captured.body).toBeUndefined();
+  });
+
+  it("switches to dry run without confirmation (PUT dryRun:true)", async () => {
+    const confirmSpy = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirmSpy);
+    const captured: { body?: unknown } = {};
+    mockHealthAndSettings(false, captured);
+    renderDashboard(<Dashboard />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /switch to dry run/i }));
+    await waitFor(() => expect(captured.body).toEqual({ dryRun: true }));
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 });

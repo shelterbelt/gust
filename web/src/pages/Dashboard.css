@@ -50,6 +50,22 @@
   color: #b91c1c;
 }
 
+.mode-toggle {
+  margin-top: 0.4rem;
+  align-self: flex-start;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.78rem;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.mode-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .dash-activity h2 {
   font-size: 1.05rem;
   margin: 0 0 0.75rem;

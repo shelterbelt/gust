@@ -27,7 +27,7 @@ function healthDeps(activity = new ActivityBuffer()): UiHealthDeps {
   return {
     snapshot: async () => SNAPSHOT,
     notificationKind: "pubsub",
-    dryRun: true,
+    dryRun: () => true,
     activity,
   };
 }

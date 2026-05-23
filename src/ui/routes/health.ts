@@ -15,7 +15,8 @@ export interface UiHealthDeps {
   /** Reuses the worker's HealthProvider.snapshot. */
   readonly snapshot: () => Promise<HealthSnapshot>;
   readonly notificationKind: "pubsub" | "poll";
-  readonly dryRun: boolean;
+  /** Read per request so the dashboard reflects a runtime dryRun toggle. */
+  readonly dryRun: () => boolean;
   readonly activity: Pick<ActivityBuffer, "recent">;
 }
 
@@ -32,7 +33,7 @@ export function registerHealthRoutes(
     return {
       ...snapshot,
       notificationKind: deps.notificationKind,
-      dryRun: deps.dryRun,
+      dryRun: deps.dryRun(),
       recentActivity: deps.activity.recent(RECENT_ACTIVITY_LIMIT),
     };
   });

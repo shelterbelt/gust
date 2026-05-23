@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { fetchHealth, UnauthorizedError } from "../api/client.js";
+import { fetchHealth, setDryRun, UnauthorizedError } from "../api/client.js";
 import "./Dashboard.css";
 
 const POLL_INTERVAL_MS = 5000;
@@ -16,11 +16,16 @@ export interface DashboardProps {
 }
 
 export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) {
+  const qc = useQueryClient();
   const { data, error, isPending } = useQuery({
     queryKey: ["health"],
     queryFn: fetchHealth,
     refetchInterval: POLL_INTERVAL_MS,
     retry: false,
+  });
+  const dryRunM = useMutation({
+    mutationFn: setDryRun,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["health"] }),
   });
 
   useEffect(() => {
@@ -47,10 +52,17 @@ export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) 
         <StatCard label="Worker" value={data.ok ? "Up" : "Down"} tone={data.ok ? "ok" : "bad"} />
         <StatCard label="Model version" value={String(data.modelVersion)} />
         <StatCard label="Notifications" value={data.notificationKind} />
-        <StatCard
-          label="Mode"
-          value={data.dryRun ? "Dry run" : "Live"}
-          tone={data.dryRun ? "warn" : "ok"}
+        <ModeCard
+          dryRun={data.dryRun}
+          busy={dryRunM.isPending}
+          onToggle={() => {
+            const next = !data.dryRun;
+            // Switching to Live starts applying real labels — confirm first.
+            if (!next && !window.confirm("Switch to LIVE? Real labels will be applied to incoming mail.")) {
+              return;
+            }
+            dryRunM.mutate(next);
+          }}
         />
         <StatCard label="Last historyId" value={data.lastHistoryId ?? "—"} />
         <StatCard label="Last processed" value={formatTime(data.lastProcessedAt)} />
@@ -100,6 +112,26 @@ function StatCard({
     <div className={`stat-card${tone ? ` stat-${tone}` : ""}`}>
       <span className="stat-label">{label}</span>
       <span className="stat-value">{value}</span>
+    </div>
+  );
+}
+
+function ModeCard({
+  dryRun,
+  busy,
+  onToggle,
+}: {
+  dryRun: boolean;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className={`stat-card ${dryRun ? "stat-warn" : "stat-ok"}`}>
+      <span className="stat-label">Mode</span>
+      <span className="stat-value">{dryRun ? "Dry run" : "Live"}</span>
+      <button type="button" className="mode-toggle" disabled={busy} onClick={onToggle}>
+        {dryRun ? "Switch to Live" : "Switch to Dry run"}
+      </button>
     </div>
   );
 }

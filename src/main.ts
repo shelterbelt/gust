@@ -40,9 +40,11 @@ import { ActivityBuffer } from "./ui/activity.js";
 import { makeRequireSession, registerAuth } from "./ui/auth.js";
 import { loadUiConfig } from "./ui/config.js";
 import { DeadletterStore } from "./ui/deadletter.js";
+import { DryRunState, OverridesStore } from "./ui/overrides.js";
 import { registerDeadletterRoutes } from "./ui/routes/deadletter.js";
 import { registerHealthRoutes } from "./ui/routes/health.js";
 import { registerOpsRoutes } from "./ui/routes/ops.js";
+import { registerSettingsRoutes } from "./ui/routes/settings.js";
 
 /** Location of the built SPA. Defaults to ../web/dist relative to this module. */
 function resolveUiDistDir(): string {
@@ -97,6 +99,18 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const uiConfig = loadUiConfig(process.env, { defaultAllowedEmails: [cfg.gmail.account] });
   const activity = uiConfig ? new ActivityBuffer() : undefined;
 
+  // dryRun is a runtime value the pipeline reads each classification. With the
+  // UI disabled it's exactly cfg.dryRun (no override file touched). With the UI
+  // enabled, a persisted override (if any) takes precedence and can be flipped
+  // from the browser; it survives restarts.
+  const overridesStore = uiConfig
+    ? new OverridesStore(`${cfg.paths.state}/overrides.json`)
+    : undefined;
+  const initialDryRun = overridesStore
+    ? ((await overridesStore.read()).dryRun ?? cfg.dryRun)
+    : cfg.dryRun;
+  const dryRunState = new DryRunState(initialDryRun);
+
   const auth = await loadCredentials(cfg.paths.secrets);
   const gmail = new GmailClient(buildService(auth));
 
@@ -136,13 +150,14 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   // worker/poller expect.
   const classify = async (messageId: string): Promise<ApplyResult> => {
     const model = holder.get();
-    const result = await runPipeline(messageId, { gmail, model, logger, dryRun: cfg.dryRun });
+    const dryRun = dryRunState.get();
+    const result = await runPipeline(messageId, { gmail, model, logger, dryRun });
     activity?.record({
       messageId,
       modelVersion: model.modelVersion,
       proposed: [...result.proposed],
       applied: [...result.applied],
-      dryRun: cfg.dryRun,
+      dryRun,
       at: new Date().toISOString(),
     });
     return result;
@@ -196,8 +211,20 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
       {
         snapshot: () => provider.snapshot(),
         notificationKind: cfg.notification.kind,
-        dryRun: cfg.dryRun,
+        dryRun: () => dryRunState.get(),
         activity,
+      },
+      guard,
+    );
+
+    registerSettingsRoutes(
+      app,
+      {
+        dryRun: dryRunState,
+        setDryRun: async (value) => {
+          dryRunState.set(value);
+          await overridesStore?.writeDryRun(value);
+        },
       },
       guard,
     );

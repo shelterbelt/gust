@@ -101,3 +101,17 @@ export function reclassify(messageIds: string[]): Promise<{ results: ReclassifyR
 export function registerWatch(): Promise<{ historyId: string; expiration: string | number }> {
   return apiPost("/api/watch", {});
 }
+
+// --- Settings ---------------------------------------------------------------
+
+export async function setDryRun(dryRun: boolean): Promise<{ dryRun: boolean }> {
+  const res = await fetch("/api/settings/dry-run", {
+    method: "PUT",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ dryRun }),
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (!res.ok) throw new Error(`/api/settings/dry-run failed: ${res.status}`);
+  return (await res.json()) as { dryRun: boolean };
+}

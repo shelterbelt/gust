@@ -155,6 +155,34 @@ Plan: [`PLAN-phase2.md`](./PLAN-phase2.md). `make verify` green: 188 TS / 103 Py
 - **Deferred (unchanged from Phase 1):** worker image build (no daemon),
   end-to-end browser run (needs the Google OAuth client).
 
+## Phase 3 — dryRun runtime toggle (complete)
+
+Plan: [`PLAN-phase3.md`](./PLAN-phase3.md). `make verify` green: 202 TS / 103 Python.
+
+| # | Task | Status |
+|---|------|--------|
+| T1 | OverridesStore + DryRunState | ✅ |
+| T2 | Settings route | ✅ |
+| T3 | main.ts wiring + health reflects runtime value | ✅ |
+| T4 | Dashboard dryRun toggle | ✅ |
+
+- `src/ui/overrides.ts` — `DryRunState` (get/set in-memory value the pipeline
+  reads each classification); `OverridesStore` persists `{dryRun}` to
+  `<state>/overrides.json` (temp+rename, mkdir; missing/corrupt/ill-typed→{}).
+  Tests (6).
+- `src/ui/routes/settings.ts` — `GET /api/settings` → `{dryRun}`;
+  `PUT /api/settings/dry-run` (boolean body, 400 otherwise) → set+persist. Tests (5).
+- `src/main.ts` — boot effective dryRun = `override ?? cfg.dryRun` (UI enabled)
+  / `cfg.dryRun` (disabled, no override I/O); `classify` reads `dryRunState.get()`;
+  settings route persists via OverridesStore. `/api/health` `dryRun` changed to a
+  **getter** (`() => boolean`) so the dashboard reflects live toggles (health
+  route + test updated).
+- `web/`: Dashboard Mode card is now an interactive toggle (Dry run ⇄ Live);
+  switching to Live requires `window.confirm`; PUTs and invalidates health.
+  Client `setDryRun()`. Tests (3 added; Dashboard now 7).
+- **Invariant held:** UI-disabled behavior byte-for-byte unchanged (dryRun ==
+  cfg.dryRun, no override file). Confirmed by `make verify` green with UI unset.
+
 ## Notes / decisions
 - Single `package.json` for worker + web. Web build tooling is in
   `devDependencies`; the runtime image (`npm ci --omit=dev`) ships only the
