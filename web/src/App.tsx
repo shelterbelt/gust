@@ -1,10 +1,22 @@
-// Phase 1 scaffold placeholder. The live dashboard (T6) replaces the body;
-// this establishes the render path and the test harness (T1).
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import { Dashboard } from "./pages/Dashboard.js";
+import "./App.css";
+
+const queryClient = new QueryClient();
+
 export function App() {
   return (
-    <main>
-      <h1>gmail-smart-tagging</h1>
-      <p>Operations console — loading…</p>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <div className="app">
+        <header className="app-header">
+          <h1>gmail-smart-tagging</h1>
+          <span className="app-subtitle">operations console</span>
+        </header>
+        <main className="app-main">
+          <Dashboard />
+        </main>
+      </div>
+    </QueryClientProvider>
   );
 }

@@ -60,3 +60,10 @@ dryRun: true
 #   GST_GMAIL_TOKEN='{...}'                           OAuth token inline (omit paths.secrets)
 #   GST_ARTIFACTS_BUCKET=BUCKET                       trainer publish target (trainer only)
 #   GST_MODEL_POLL_SECONDS=30                         model poll cadence (optional)
+#
+# --- Operations web UI (opt-in; unset = no UI) — see docs/deploy-suga-gcp.md ---
+#   GST_UI_ENABLED=true                               mount the embedded ops console
+#   GST_UI_PUBLIC_URL=https://HOST                    origin; /auth/callback derived from it
+#   GST_UI_OAUTH_CLIENT_ID / GST_UI_OAUTH_CLIENT_SECRET   Google OAuth Web client
+#   GST_UI_SESSION_SECRET=<≥32 chars>                 signs the session cookie
+#   GST_UI_ALLOWED_EMAILS=a@x.com,b@y.com             optional; defaults to gmail.account

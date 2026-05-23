@@ -196,6 +196,39 @@ instead — that's the local-dev path.
 
 ---
 
+## 5a. Operations Web UI (optional)
+
+The worker image bundles an embedded ops console (a React SPA + `/api` routes on
+the same Fastify app). It is **opt-in**: with `GST_UI_ENABLED` unset the worker
+runs exactly as above — no UI, no auth surface. Phase 1 provides a live
+monitoring dashboard (health, model version, notification mode, dryRun, cursor
+lag, recent activity); later phases add deadletter/ops/training control.
+
+**Prerequisite — Google OAuth Web client.** In the GCP console create an OAuth
+2.0 **Web application** client (separate from the offline Gmail token). Set the
+authorized redirect URI to `https://HOST/auth/callback` (and
+`http://localhost:8080/auth/callback` for `dev:web`). Note the client id/secret.
+
+**Expose it.** Front the Suga service with an HTTPS ingress at `HOST`; the
+session cookie is `Secure`, so the UI must be served over TLS.
+
+**Add these env vars to the worker service** (in addition to §5's):
+
+| Var | Value |
+|-----|-------|
+| `GST_UI_ENABLED` | `true` |
+| `GST_UI_PUBLIC_URL` | `https://HOST` (origin; `/auth/callback` is derived) |
+| `GST_UI_OAUTH_CLIENT_ID` | the Web client id |
+| `GST_UI_OAUTH_CLIENT_SECRET` | the Web client secret (*Sensitive*) |
+| `GST_UI_SESSION_SECRET` | ≥32-char random string, signs the session cookie (*Sensitive*) |
+| `GST_UI_ALLOWED_EMAILS` | optional CSV; defaults to the watched account (`gmail.account`) |
+
+Only allowlisted, Google-verified emails can sign in; every `/api` request is
+re-checked. `GET /healthz` stays unauthenticated for the ingress health check.
+Sign in at `https://HOST/` → redirected through Google → dashboard.
+
+---
+
 ## 6. Apply the CronJobs
 
 The manifests live in [`deploy/`](../deploy/). Substitute the placeholders

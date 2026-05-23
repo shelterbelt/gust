@@ -11,6 +11,7 @@
  */
 
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 import { PubSub, type Subscription, type Message } from "@google-cloud/pubsub";
 import pino from "pino";
@@ -31,6 +32,16 @@ import {
   type PubsubSubscription,
 } from "./pubsub/worker.js";
 import { buildHealthApp, StandardHealthProvider } from "./server.js";
+import { mountUi } from "./ui/app.js";
+import { ActivityBuffer } from "./ui/activity.js";
+import { makeRequireSession, registerAuth } from "./ui/auth.js";
+import { loadUiConfig } from "./ui/config.js";
+import { registerHealthRoutes } from "./ui/routes/health.js";
+
+/** Location of the built SPA. Defaults to ../web/dist relative to this module. */
+function resolveUiDistDir(): string {
+  return process.env.GST_UI_DIST_DIR ?? fileURLToPath(new URL("../web/dist", import.meta.url));
+}
 
 /** Adapt @google-cloud/pubsub's Subscription to our narrow interface. */
 function adaptSubscription(sub: Subscription): PubsubSubscription {
@@ -76,6 +87,10 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const cfg = await loadConfigResolved(options.configPath);
   const logger = pinoLogger(cfg.logging.level);
 
+  // Opt-in ops UI. null = disabled → no routes, no auth surface (today's behavior).
+  const uiConfig = loadUiConfig(process.env, { defaultAllowedEmails: [cfg.gmail.account] });
+  const activity = uiConfig ? new ActivityBuffer() : undefined;
+
   const auth = await loadCredentials(cfg.paths.secrets);
   const gmail = new GmailClient(buildService(auth));
 
@@ -111,7 +126,15 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
 
   const pipeline = async (messageId: string) => {
     const model = holder.get();
-    await runPipeline(messageId, { gmail, model, logger, dryRun: cfg.dryRun });
+    const result = await runPipeline(messageId, { gmail, model, logger, dryRun: cfg.dryRun });
+    activity?.record({
+      messageId,
+      modelVersion: model.modelVersion,
+      proposed: [...result.proposed],
+      applied: [...result.applied],
+      dryRun: cfg.dryRun,
+      at: new Date().toISOString(),
+    });
   };
 
   let stopNotifier: () => Promise<void>;
@@ -145,7 +168,27 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     stopNotifier = async () => poller.stop();
   }
 
-  const app = buildHealthApp(new StandardHealthProvider(holder, state));
+  const provider = new StandardHealthProvider(holder, state);
+  const app = buildHealthApp(provider);
+
+  // When enabled, the ops UI shares the worker's Fastify app: guarded /api +
+  // /auth routes, then the SPA + client-side-routing fallback last.
+  if (uiConfig && activity) {
+    await registerAuth(app, uiConfig);
+    registerHealthRoutes(
+      app,
+      {
+        snapshot: () => provider.snapshot(),
+        notificationKind: cfg.notification.kind,
+        dryRun: cfg.dryRun,
+        activity,
+      },
+      makeRequireSession(uiConfig),
+    );
+    await mountUi(app, { distDir: resolveUiDistDir() });
+    logger.info({ publicUrl: uiConfig.publicUrl }, "ops UI enabled");
+  }
+
   const host = options.healthHost ?? "0.0.0.0";
   const port = options.healthPort ?? 8080;
   await app.listen({ host, port });

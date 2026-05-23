@@ -13,10 +13,12 @@ Companion to [`SPEC.md`](./SPEC.md) + [`PLAN.md`](./PLAN.md). Living status for
 | T1 | Frontend scaffold + build wiring | ✅ done |
 | T2 | Worker serves the SPA (opt-in) | ✅ done |
 | T3 | UI config + env parsing | ✅ done |
-| T4 | Google sign-in + session + allowlist guard | ⬜ not started (review checkpoint) |
-| T5 | `/api/health` + activity buffer | ⬜ not started |
-| T6 | Dashboard page | ⬜ not started |
-| T7 | main.ts wiring + worker image build | ⬜ not started |
+| T4 | Google sign-in + session + allowlist guard | ✅ done (review checkpoint) |
+| T5 | `/api/health` + activity buffer | ✅ done |
+| T6 | Dashboard page | ✅ done |
+| T7 | main.ts wiring + worker image build | ✅ done |
+
+**Phase 1 complete.** `make verify` green: 158 TS / 103 Python.
 
 ## What landed
 
@@ -58,6 +60,65 @@ Companion to [`SPEC.md`](./SPEC.md) + [`PLAN.md`](./PLAN.md). Living status for
 - Explicit presence checks rather than zod messages (zod v4's
   "expected string, received undefined" buried the var names).
 - Tests: `tests/ui/config.test.ts` (8). **Verified:** `make verify` green, 136 TS.
+
+### T4 — Google sign-in + session + allowlist guard
+- `src/ui/auth.ts`: `registerAuth(app, config, deps?)` wires `@fastify/cookie`
+  (signing secret), `@fastify/rate-limit` (global:false; 20/min on
+  `/auth/callback`), `@fastify/oauth2` (`oauth2Google`, Google config, scope
+  openid/email/profile, `startRedirectPath=/auth/login`). `/auth/callback`
+  exchanges code → userinfo → allowlist check → signed session cookie → redirect
+  `/`; `/auth/logout` clears it. `makeRequireSession(config)` guards `/api/*`.
+- Session = stateless signed cookie (`gst_session`), payload `{email, exp}`
+  base64url-encoded, HMAC-signed by @fastify/cookie. 12h TTL.
+- Token-exchange + userinfo are injectable (`AuthDeps`) → unit-tested without
+  Google; defaults wire @fastify/oauth2 + the real userinfo endpoint.
+- Deps: `@fastify/oauth2@8`, `@fastify/cookie@11`, `@fastify/rate-limit@10`.
+- Tests: `tests/ui/auth.test.ts` (12) — payload round-trip, login redirect,
+  callback allow/reject/unverified, guard missing/valid/expired/tampered, logout.
+- **Verified:** `make verify` green, 148 TS.
+
+#### Security properties (checkpoint review)
+- Cookie flags: `Secure` + `HttpOnly` + `SameSite=Lax` + `Path=/`; signed.
+- Allowlist enforced at **both** callback (issue) and guard (every request),
+  case-insensitive; unverified Google emails rejected (403).
+- Expiry checked on every guarded request; tampered signature → 401.
+- No secrets logged. Client secret/session secret only read from env (T3).
+
+### T5 — /api/health + activity buffer
+- `src/ui/activity.ts` `ActivityBuffer(capacity=200)`: `record()` (evicts oldest
+  past cap), `recent(n?)` (most-recent-first). `ActivityEntry` = messageId,
+  modelVersion, proposed, applied, dryRun, at (ISO).
+- `src/ui/routes/health.ts` `registerHealthRoutes(app, deps, guard)`:
+  `GET /api/health` = `HealthSnapshot` + notificationKind + dryRun +
+  recentActivity (last 50), behind the session guard. `snapshot` injected
+  (reuses the worker's HealthProvider); route stays decoupled from auth config.
+- Tests: `tests/ui/activity.test.ts` (4), `tests/ui/health.test.ts` (2 — 401
+  unauthed, merged JSON authed). **Verified:** `make verify` green, 154 TS.
+
+### T6 — Dashboard page
+- `web/src/api/client.ts` — typed `fetchHealth()` (`credentials: include`),
+  `HealthResponse`/`ActivityEntry`, `UnauthorizedError` on 401.
+- `web/src/pages/Dashboard.tsx` (+`.css`) — React Query polling `/api/health`
+  every 5s; stat cards (worker up/down, model version, notification mode,
+  dryRun, historyId, last processed) + recent-activity table; 401 → injectable
+  `onUnauthorized` (defaults to redirect `/auth/login`).
+- `web/src/App.tsx` — QueryClientProvider + header shell + Dashboard.
+- Tests: `Dashboard.test.tsx` (4: loading/data/error/401), `App.test.tsx` (1).
+  **Verified:** `make verify` green, 158 TS; `npm run build:web` emits JS+CSS.
+
+### T7 — main.ts wiring + worker image build
+- `src/main.ts` — when `loadUiConfig` returns non-null: build `ActivityBuffer`,
+  record each classification in the pipeline callback (from `ApplyResult`,
+  runPipeline unchanged), `registerAuth` + `registerHealthRoutes` + `mountUi`
+  on the worker's Fastify app. `resolveUiDistDir()` → `../web/dist` (override
+  `GST_UI_DIST_DIR`). All gated on the UI being enabled.
+- `Dockerfile.worker` — build stage runs `npm run build:web`; runtime copies
+  `web/dist` (static only, not the toolchain).
+- `docs/deploy-suga-gcp.md` §5a + `config/config.example.yml` — `GST_UI_*` env,
+  Google Web-client prerequisite, HTTPS-ingress redirect URI.
+- **Verified:** `make verify` green with UI env unset (backward compat, existing
+  suite unchanged); `build:prod` emits `dist/main.js`. Image build deferred (no
+  Docker daemon); end-to-end browser sign-in pending the operator's Google client.
 
 ## Notes / decisions
 - Single `package.json` for worker + web. Web build tooling is in
