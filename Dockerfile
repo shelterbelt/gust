@@ -17,11 +17,12 @@
 #                  image so a fresh deploy can still read configuration
 #                  via GST_CONFIG=/app/config/config.example.yml.
 
-# Pinned to linux/amd64: the deploy target only accepts amd64 images, and a
-# plain `docker build` on an arm64 host (Apple Silicon) would otherwise emit an
-# arm64 image that the platform rejects. Pinning here makes the output amd64
-# regardless of build host; on arm64 the build/run happens under emulation.
-FROM --platform=linux/amd64 node:22-bookworm-slim
+# No platform pin. This combined image is for local dev + `make docker-verify`
+# / `docker-train` only — it is NOT the deployed artifact. The images pushed to
+# the cluster (Dockerfile.worker / Dockerfile.trainer) pin linux/amd64 for the
+# GKE target; here we build natively for the build host (arm64 Macs, arm64
+# EC2/t4g, or amd64 servers) to avoid emulation and platform-mismatch friction.
+FROM node:22-bookworm-slim
 
 # Python 3.11 ships in Debian bookworm; matches requires-python in pyproject.toml.
 # build-essential is needed only as a safety net — wheels exist for

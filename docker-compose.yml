@@ -14,9 +14,8 @@ services:
     build: .
     image: gmail-smart-tagging:latest
     container_name: gmail-smart-tagging
-    # Match the deploy target's architecture. On an arm64 host this runs the
-    # amd64 image under emulation, keeping local runs identical to production.
-    platform: linux/amd64
+    # No platform pin — this local image builds natively for the host. The
+    # deployed images (Dockerfile.worker / Dockerfile.trainer) are amd64.
     restart: unless-stopped
     ports:
       - "8080:8080"  # GET /healthz

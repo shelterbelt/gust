@@ -7,7 +7,9 @@
 #
 # Reused by the watch-renewer CronJob via `node dist/cli/watch.js`.
 #
-# Pinned amd64 for the GKE deploy target (see Dockerfile for rationale).
+# Pinned amd64: this is a deployed artifact and the GKE target only accepts
+# amd64. On an arm64 build host the pin emits an amd64 image (built under
+# emulation). The local-only combined Dockerfile is unpinned by contrast.
 
 FROM --platform=linux/amd64 node:22-bookworm-slim AS build
 WORKDIR /app
