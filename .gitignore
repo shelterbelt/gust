@@ -8,6 +8,9 @@ node_modules/
 # TypeScript build output
 dist/
 
+# Vite SPA build output (produced in the worker image)
+web/dist/
+
 # Python
 __pycache__/
 *.pyc
