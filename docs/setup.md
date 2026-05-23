@@ -394,6 +394,74 @@ ECS Fargate works too — point the service at an EFS volume for
 `secrets/`, `data/`, and `models/`, and run a separate scheduled task for
 `make train`.
 
+## Operations web UI (optional)
+
+The worker ships an **opt-in** browser console for monitoring and operating the
+service — health + recent activity, the deadletter queue (inspect/retry/discard),
+on-demand reclassify + watch registration, and a runtime `dryRun` toggle. It's
+embedded in the worker process (served on the same `:8080`) and adds nothing
+unless you turn it on: with `GST_UI_ENABLED` unset, the worker behaves exactly as
+described above.
+
+> Production deploys (public ingress, plus **training control** via GKE) are
+> covered in [`deploy-suga-gcp.md`](./deploy-suga-gcp.md) §5a–§6a. This section
+> is the local / single-host path.
+
+### Prerequisite — a Google OAuth **Web** client
+
+Sign-in is Google OAuth, separate from the Gmail API token from step 5. In the
+GCP console: APIs & Services → Credentials → Create Credentials → OAuth client ID
+→ **Web application**. Add the redirect URI for wherever you'll reach the UI:
+
+- Local / Docker: `http://localhost:8080/auth/callback`
+
+Note the client id + secret.
+
+### Enable it (bare-metal)
+
+```bash
+npm run build:web        # build the SPA → web/dist (the worker serves it)
+
+export GST_UI_ENABLED=true
+export GST_UI_PUBLIC_URL=http://localhost:8080         # origin; /auth/callback derived
+export GST_UI_OAUTH_CLIENT_ID=...                       # the Web client id
+export GST_UI_OAUTH_CLIENT_SECRET=...                   # the Web client secret
+export GST_UI_SESSION_SECRET=$(openssl rand -hex 32)    # ≥32 chars; signs the cookie
+# Optional: who may sign in (CSV). Defaults to gmail.account from config.
+# export GST_UI_ALLOWED_EMAILS=you@example.com
+
+npm start                # then open http://localhost:8080/ and sign in with Google
+```
+
+Only allowlisted, Google-verified accounts can sign in; every `/api` request is
+re-checked. `/healthz` stays unauthenticated.
+
+### Dev workflow
+
+Run the SPA against the worker with hot reload:
+
+```bash
+npm start          # terminal 1: the worker (with the GST_UI_* env above)
+npm run dev:web    # terminal 2: Vite dev server on :5173, proxies /api + /auth → :8080
+```
+
+Open the Vite URL; edits to `web/` reload instantly. For the OAuth redirect to
+work in dev, also register `http://localhost:5173/auth/callback`, or just sign in
+through `:8080` and let the dev server share the cookie.
+
+### With Docker
+
+The combined image already builds `web/dist`, so the UI just needs the env vars.
+Uncomment the `GST_UI_*` block in `docker-compose.yml` (or pass them via an
+`.env` file), then `make docker-up`.
+
+### Training control
+
+The "Retrain now" button + run status are **Kubernetes-only** (the worker creates
+a Job from the trainer CronJob) and are configured via `GST_TRAIN_*` — see
+[`deploy-suga-gcp.md`](./deploy-suga-gcp.md) §6a. Unconfigured, the UI's Training
+tab simply shows "not enabled"; everything else works.
+
 ## Troubleshooting
 
 | Symptom                                                  | Likely cause + fix                                                                                       |
@@ -405,3 +473,6 @@ ECS Fargate works too — point the service at an EFS volume for
 | `make eval` shows half the labels disabled               | Precision floor too high for the label's data. Lower in `config/training.yml` *only if* you accept noise. |
 | (Docker) fs.watch not picking up `current.json` swap     | Linux containers receive inotify; macOS Docker Desktop sometimes doesn't propagate across the VM boundary. Run `make docker-down && make docker-up` to force a reload. |
 | (Docker) Permission denied writing `secrets/` or `data/` | Host directory ownership mismatch. `chown -R $(id -u):$(id -g) secrets data models` on the host, or rebuild with a matching `USER` in the Dockerfile. |
+| (UI) worker fails to boot with `GST_UI_ENABLED=true` | The config is incomplete — the error names the missing `GST_UI_*` var. Or `web/dist` is missing on a bare-metal run: `npm run build:web` first. |
+| (UI) sign-in returns 403 | The Google account isn't on the allowlist. It defaults to `gmail.account`; widen with `GST_UI_ALLOWED_EMAILS`. |
+| (UI) Google "redirect_uri_mismatch" | The redirect URI isn't registered on the OAuth **Web** client. Add `${GST_UI_PUBLIC_URL}/auth/callback` (e.g. `http://localhost:8080/auth/callback`). |

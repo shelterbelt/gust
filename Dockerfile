@@ -61,6 +61,12 @@ COPY src/ ./src/
 COPY training/ ./training/
 COPY tests/ ./tests/
 
+# Ops web UI: copy the SPA sources and build them so web/dist exists. Needed
+# both for `make verify` inside the image (typecheck + the jsdom vitest project
+# reference web/) and so the worker can serve the UI when GST_UI_ENABLED=true.
+COPY web/ ./web/
+RUN npm run build:web
+
 EXPOSE 8080
 
 # Default to the long-running worker. Override with `make train …`,

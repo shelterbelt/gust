@@ -41,3 +41,11 @@ services:
       # Set GST_GMAIL_TOKEN in your shell or an .env file to the contents of
       # secrets/gmail-token.json. When set it overrides paths.secrets.
       # GST_GMAIL_TOKEN: ${GST_GMAIL_TOKEN}
+      # Optional: enable the embedded ops web UI (see docs/setup.md "Operations
+      # web UI"). Needs a Google OAuth Web client. The image already builds the
+      # SPA, so only these env vars are required:
+      # GST_UI_ENABLED: "true"
+      # GST_UI_PUBLIC_URL: http://localhost:8080
+      # GST_UI_OAUTH_CLIENT_ID: ${GST_UI_OAUTH_CLIENT_ID}
+      # GST_UI_OAUTH_CLIENT_SECRET: ${GST_UI_OAUTH_CLIENT_SECRET}
+      # GST_UI_SESSION_SECRET: ${GST_UI_SESSION_SECRET}
