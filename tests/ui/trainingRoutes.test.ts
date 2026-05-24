@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { makeRequireSession, registerAuth, SESSION_COOKIE } from "../../src/ui/auth.js";
 import type { UiConfig } from "../../src/ui/config.js";
-import type { TrainingRun } from "../../src/ui/training/trainerControl.js";
-import { registerTrainingRoutes, type TrainingDeps } from "../../src/ui/routes/training.js";
+import type { EvalMetrics } from "../../src/ui/training/eval.js";
+import type { TrainerControl, TrainingRun } from "../../src/ui/training/trainerControl.js";
+import { registerEvalRoutes, registerTrainingControlRoutes } from "../../src/ui/routes/training.js";
 
 function uiConfig(): UiConfig {
   return {
@@ -24,7 +25,12 @@ const RUN_ACTIVE: TrainingRun = {
   completionTime: null,
 };
 
-function deps(overrides: Partial<TrainingDeps> = {}): TrainingDeps {
+interface Deps {
+  control: TrainerControl;
+  readEval: () => Promise<EvalMetrics | null>;
+}
+
+function deps(overrides: Partial<Deps> = {}): Deps {
   return {
     control: {
       createRun: vi.fn(async () => ({ name: "gst-trainer-manual-new" })),
@@ -35,14 +41,16 @@ function deps(overrides: Partial<TrainingDeps> = {}): TrainingDeps {
   };
 }
 
-async function buildApp(d: TrainingDeps): Promise<FastifyInstance> {
+async function buildApp(d: Deps): Promise<FastifyInstance> {
   const cfg = uiConfig();
   const app = Fastify();
   await registerAuth(app, cfg, {
     exchangeCode: async () => ({ accessToken: "t" }),
     fetchUserInfo: async () => ({ email: "owner@example.com", emailVerified: true }),
   });
-  registerTrainingRoutes(app, d, makeRequireSession(cfg));
+  const guard = makeRequireSession(cfg);
+  registerTrainingControlRoutes(app, { control: d.control }, guard);
+  registerEvalRoutes(app, { readEval: d.readEval }, guard);
   await app.ready();
   return app;
 }

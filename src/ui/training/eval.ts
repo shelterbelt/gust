@@ -2,9 +2,10 @@
  * Read the promoted model's eval metrics for the UI's training panel.
  *
  * The trainer publishes `eval/latest.json` to the artifacts bucket (see
- * training/publish.py). This downloads + parses it via the existing ObjectStore
- * (Workload Identity, same as config/model). A missing or unparseable object →
- * `null` so the UI shows "no metrics yet" rather than erroring.
+ * training/publish.py); `uri` points at it (`gs://…` or `s3://…`, from
+ * GST_EVAL_URI). This downloads + parses it via the scheme-aware ObjectStore.
+ * A missing or unparseable object → `null` so the UI shows "no metrics yet"
+ * rather than erroring.
  */
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,10 +22,9 @@ export interface EvalMetrics {
 }
 
 export async function readEval(
-  bucket: string,
+  uri: string,
   store?: ObjectStore,
 ): Promise<EvalMetrics | null> {
-  const uri = `gs://${bucket}/eval/latest.json`;
   const dest = join(tmpdir(), "gst-eval-latest.json");
   try {
     await downloadObject(uri, dest, store);

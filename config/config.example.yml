@@ -57,6 +57,7 @@ dryRun: true
 #   GST_MODEL_URI=gs://BUCKET/models/current.json    mirror + hot-reload the model
 #   GST_GMAIL_TOKEN='{...}'                           OAuth token inline (omit paths.secrets)
 #   GST_ARTIFACTS_BUCKET=BUCKET                       trainer publish target (trainer only)
+#   GST_EVAL_URI=s3://BUCKET/eval/latest.json         show eval metrics in the UI (worker; optional)
 #   GST_MODEL_POLL_SECONDS=30                         model poll cadence (optional)
 #
 # --- Operations web UI (opt-in; unset = no UI) — see docs/deploy-suga-gcp.md ---

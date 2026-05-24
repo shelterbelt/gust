@@ -25,38 +25,40 @@ export function Training() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["training", "status"] }),
   });
 
-  if (status.error instanceof TrainingDisabledError) {
-    return (
-      <section>
-        <h2>Training</h2>
-        <p className="msg">Training control is not enabled on this deployment.</p>
-      </section>
-    );
-  }
+  // The trigger + runs need the k8s control routes; eval is independent (it's
+  // read from S3 on the Suga deployment, where there's no in-cluster trigger).
+  const controlDisabled = status.error instanceof TrainingDisabledError;
 
   return (
     <div className="training">
-      <section className="ops-card">
-        <h2>Training</h2>
-        <p className="ops-hint">Trigger a retrain; the worker hot-reloads the new model once published.</p>
-        <button
-          type="button"
-          disabled={retrain.isPending}
-          onClick={() => {
-            if (window.confirm("Start a retrain now? This runs the full pipeline.")) {
-              retrain.mutate();
-            }
-          }}
-        >
-          Retrain now
-        </button>
-        {retrain.error && (
-          <p className="msg error" role="alert">
-            {retrain.error.message}
-          </p>
-        )}
-        {retrain.data && <p className="msg">Started run {retrain.data.name}.</p>}
-      </section>
+      {controlDisabled ? (
+        <section className="ops-card">
+          <h2>Training</h2>
+          <p className="msg">Training control is not enabled on this deployment.</p>
+        </section>
+      ) : (
+        <section className="ops-card">
+          <h2>Training</h2>
+          <p className="ops-hint">Trigger a retrain; the worker hot-reloads the new model once published.</p>
+          <button
+            type="button"
+            disabled={retrain.isPending}
+            onClick={() => {
+              if (window.confirm("Start a retrain now? This runs the full pipeline.")) {
+                retrain.mutate();
+              }
+            }}
+          >
+            Retrain now
+          </button>
+          {retrain.error && (
+            <p className="msg error" role="alert">
+              {retrain.error.message}
+            </p>
+          )}
+          {retrain.data && <p className="msg">Started run {retrain.data.name}.</p>}
+        </section>
+      )}
 
       <section className="ops-card">
         <h3>Latest eval</h3>
@@ -80,35 +82,37 @@ export function Training() {
         )}
       </section>
 
-      <section className="ops-card">
-        <h3>Recent runs</h3>
-        {status.isPending ? (
-          <p className="msg">Loading…</p>
-        ) : !status.data || status.data.length === 0 ? (
-          <p className="msg">No runs recorded.</p>
-        ) : (
-          <table className="runs-table">
-            <thead>
-              <tr>
-                <th>Run</th>
-                <th>Status</th>
-                <th>Started</th>
-                <th>Completed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {status.data.map((run) => (
-                <tr key={run.name}>
-                  <td>{run.name}</td>
-                  <td>{phase(run)}</td>
-                  <td>{fmtTime(run.startTime)}</td>
-                  <td>{fmtTime(run.completionTime)}</td>
+      {!controlDisabled && (
+        <section className="ops-card">
+          <h3>Recent runs</h3>
+          {status.isPending ? (
+            <p className="msg">Loading…</p>
+          ) : !status.data || status.data.length === 0 ? (
+            <p className="msg">No runs recorded.</p>
+          ) : (
+            <table className="runs-table">
+              <thead>
+                <tr>
+                  <th>Run</th>
+                  <th>Status</th>
+                  <th>Started</th>
+                  <th>Completed</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+              </thead>
+              <tbody>
+                {status.data.map((run) => (
+                  <tr key={run.name}>
+                    <td>{run.name}</td>
+                    <td>{phase(run)}</td>
+                    <td>{fmtTime(run.startTime)}</td>
+                    <td>{fmtTime(run.completionTime)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
     </div>
   );
 }

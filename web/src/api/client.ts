@@ -152,7 +152,11 @@ export async function fetchTrainingStatus(): Promise<TrainingRun[]> {
 }
 
 export async function fetchEval(): Promise<EvalMetrics | null> {
-  const { eval: metrics } = await apiGet<{ eval: EvalMetrics | null }>("/api/training/eval");
+  const res = await fetch("/api/training/eval", { credentials: "include" });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (res.status === 404) return null; // eval display not configured on this deployment
+  if (!res.ok) throw new Error(`/api/training/eval failed: ${res.status}`);
+  const { eval: metrics } = (await res.json()) as { eval: EvalMetrics | null };
   return metrics;
 }
 

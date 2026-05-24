@@ -28,15 +28,17 @@ function storeMissing(): ObjectStore {
   };
 }
 
+const EVAL_URI = "s3://gst-artifacts/eval/latest.json";
+
 describe("readEval", () => {
-  it("downloads eval/latest.json from the bucket and parses it", async () => {
+  it("downloads the eval URI and parses it", async () => {
     const metrics = { model_version: 7, micro_f1: 0.81, macro_f1: 0.66 };
-    const result = await readEval("gst-artifacts", storeReturning(metrics));
+    const result = await readEval(EVAL_URI, storeReturning(metrics));
     expect(result).toEqual(metrics);
   });
 
   it("returns null when the object is missing", async () => {
-    expect(await readEval("gst-artifacts", storeMissing())).toBeNull();
+    expect(await readEval(EVAL_URI, storeMissing())).toBeNull();
   });
 
   it("returns null when the object is not valid JSON", async () => {
@@ -48,6 +50,6 @@ describe("readEval", () => {
         return "1";
       },
     };
-    expect(await readEval("gst-artifacts", store)).toBeNull();
+    expect(await readEval(EVAL_URI, store)).toBeNull();
   });
 });

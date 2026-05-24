@@ -82,4 +82,19 @@ describe("Training", () => {
     renderPage(<Training />);
     expect(await screen.findByText(/not enabled/i)).toBeInTheDocument();
   });
+
+  it("still shows eval metrics when the training trigger is disabled (control 404, eval 200)", async () => {
+    mockFetch(async (url) => {
+      if (url === "/api/training/status") return new Response("not found", { status: 404 });
+      if (url === "/api/training/eval") return new Response(JSON.stringify({ eval: EVAL }), { status: 200 });
+      return new Response("{}", { status: 200 });
+    });
+    renderPage(<Training />);
+
+    // The trigger is gated off…
+    expect(await screen.findByText(/not enabled/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retrain now/i })).not.toBeInTheDocument();
+    // …but the S3-sourced eval metrics still render.
+    expect(await screen.findByText(/0\.81/)).toBeInTheDocument();
+  });
 });
