@@ -24,15 +24,16 @@ export const ConfigSchema = z.object({
     account: z.string().min(1),
   }),
   /**
-   * Where new-mail notifications come from.
+   * Where new-mail notifications come from. Defaults to polling when omitted —
+   * no GCP infrastructure beyond the OAuth client.
+   *   kind=poll:   The worker periodically calls users.history.list. No GCP
+   *                infrastructure beyond the OAuth client. Latency ≈ poll
+   *                interval. (Default; intervalSeconds defaults to 60.)
    *   kind=pubsub: Gmail publishes to a Cloud Pub/Sub topic and the worker
    *                holds a streaming pull subscription. Lower latency (~s)
    *                but requires GCP Pub/Sub setup.
-   *   kind=poll:   The worker periodically calls users.history.list. No GCP
-   *                infrastructure beyond the OAuth client. Latency ≈ poll
-   *                interval.
    */
-  notification: NotificationSchema,
+  notification: NotificationSchema.default({ kind: "poll", intervalSeconds: 60 }),
   paths: z.object({
     model: z.string().min(1),
     data: z.string().min(1),

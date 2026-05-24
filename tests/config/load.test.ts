@@ -87,8 +87,17 @@ describe("loadConfig", () => {
   it("loads the committed example config", () => {
     const config = loadConfig("config/config.example.yml");
     expect(config.gmail.account).toBeTruthy();
-    expect(config.notification.kind).toBe("pubsub");
+    expect(config.notification.kind).toBe("poll");
     expect(config.paths.model).toBeTruthy();
+  });
+
+  it("defaults notification to poll/60s when the block is omitted", () => {
+    const p = writeConfig(VALID_YAML.replace(/notification:[\s\S]*?subscription: gmail-watch-pull\n/, ""));
+    const config = loadConfig(p);
+    expect(config.notification.kind).toBe("poll");
+    if (config.notification.kind === "poll") {
+      expect(config.notification.intervalSeconds).toBe(60);
+    }
   });
 
   it("loads a config without paths.secrets (credentials supplied via env)", () => {

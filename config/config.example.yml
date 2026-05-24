@@ -10,26 +10,24 @@ gmail:
 
 # How the worker learns about new mail.
 #
-# kind=pubsub: Gmail publishes to a Cloud Pub/Sub topic; the worker holds
-#              a streaming pull subscription. Latency ~seconds. Requires
-#              GCP Pub/Sub setup (see docs/setup.md).
 # kind=poll:   The worker calls users.history.list every intervalSeconds.
 #              No GCP infrastructure beyond the OAuth client — fine for
 #              non-GCP hosts (AWS, homelab). Latency = poll interval.
+#              This is the default; omit the block entirely to get poll/60s.
+# kind=pubsub: Gmail publishes to a Cloud Pub/Sub topic; the worker holds
+#              a streaming pull subscription. Latency ~seconds. Requires
+#              GCP Pub/Sub setup (see docs/setup.md).
 notification:
-  kind: pubsub
-  # GCP project that hosts the Pub/Sub topic.
-  projectId: your-gcp-project-id
-  # Topic Gmail publishes to (created in GCP console; gmail-api-push@
-  # service account granted Publisher).
-  topic: gmail-watch
-  # Pull subscription the runtime holds open against the topic.
-  subscription: gmail-watch-pull
+  kind: poll
+  # Seconds between users.history.list polls. Defaults to 60 if omitted.
+  intervalSeconds: 60
 
-# --- Polling alternative (uncomment + remove the pubsub block above) ---
+# --- Pub/Sub alternative (uncomment + remove the poll block above) ---
 # notification:
-#   kind: poll
-#   intervalSeconds: 60
+#   kind: pubsub
+#   projectId: your-gcp-project-id   # GCP project hosting the topic
+#   topic: gmail-watch               # topic Gmail publishes to
+#   subscription: gmail-watch-pull   # pull subscription the runtime holds open
 
 paths:
   # Active model artifact (typically a symlink to models/model-v{N}.json).
