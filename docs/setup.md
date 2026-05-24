@@ -264,10 +264,10 @@ worker and the Python training pipeline into a single image (~1 GB; Node 22
 running Docker, or any host where you'd rather not install Node and Python
 locally.
 
-> **Deploying to GKE via Suga?** The combined image is for local dev and
+> **Deploying with Suga + AWS?** The combined image is for local dev and
 > single-host runs. The cloud topology uses two slimmer images
-> (`Dockerfile.worker`, `Dockerfile.trainer`) plus GKE CronJobs and a GCS
-> bucket for config/model. See [`deploy-suga-gcp.md`](./deploy-suga-gcp.md).
+> (`Dockerfile.worker`, `Dockerfile.trainer`) plus an EKS trainer CronJob and
+> an S3 bucket for config/model/eval. See [`deploy-suga-aws.md`](./deploy-suga-aws.md).
 
 ### Build
 
@@ -403,9 +403,9 @@ embedded in the worker process (served on the same `:8080`) and adds nothing
 unless you turn it on: with `GST_UI_ENABLED` unset, the worker behaves exactly as
 described above.
 
-> Production deploys (public ingress, plus **training control** via GKE) are
-> covered in [`deploy-suga-gcp.md`](./deploy-suga-gcp.md) §5a–§6a. This section
-> is the local / single-host path.
+> Production deploys (public URL, Suga + AWS) are covered in
+> [`deploy-suga-aws.md`](./deploy-suga-aws.md) §5. This section is the local /
+> single-host path.
 
 ### Prerequisite — a Google OAuth **Web** client
 
@@ -457,10 +457,12 @@ Uncomment the `GST_UI_*` block in `docker-compose.yml` (or pass them via an
 
 ### Training control
 
-The "Retrain now" button + run status are **Kubernetes-only** (the worker creates
-a Job from the trainer CronJob) and are configured via `GST_TRAIN_*` — see
-[`deploy-suga-gcp.md`](./deploy-suga-gcp.md) §6a. Unconfigured, the UI's Training
-tab simply shows "not enabled"; everything else works.
+The "Retrain now" button + run status are **in-cluster only** (the worker creates
+a Job from the trainer CronJob via the k8s API), configured via `GST_TRAIN_*`.
+Eval metrics display independently from an `s3://`/object URI (`GST_EVAL_URI`) —
+so the Suga worker shows metrics without the trigger. See
+[`deploy-suga-aws.md`](./deploy-suga-aws.md). Unconfigured, the Training tab
+shows "not enabled"; everything else works.
 
 ## Troubleshooting
 

@@ -11,8 +11,9 @@ third-party LLM or inference API is called at runtime.
 - **Additive and conservative.** New mail gets labels applied additively — the
   worker never removes a label and never re-applies one already present. Labels
   whose tuned precision falls below the floor are simply not applied.
-- **Runs anywhere.** Bare-metal, a single Docker host, or GKE. Notifications via
-  Cloud Pub/Sub (low latency) or plain polling (no GCP needed).
+- **Runs anywhere.** Bare-metal, a single Docker host, or a Suga + AWS split.
+  Notifications via plain polling (default; no GCP infra) or Cloud Pub/Sub
+  (opt-in, lower latency).
 
 ## How it works
 
@@ -47,17 +48,17 @@ npm start                    # worker (dryRun: true until you trust it)
 ## Deployment
 
 - **Single host (bare-metal / Docker / AWS):** [`docs/setup.md`](docs/setup.md).
-- **GKE via Suga (GCS-backed config + model, CronJobs, Workload Identity):**
-  [`docs/deploy-suga-gcp.md`](docs/deploy-suga-gcp.md).
+- **Suga + AWS (worker + HUD on Suga, trainer as an EKS CronJob, S3 artifacts):**
+  [`docs/deploy-suga-aws.md`](docs/deploy-suga-aws.md).
 
 ## Operations web UI (optional)
 
 An opt-in browser console embedded in the worker (`GST_UI_ENABLED=true`):
 monitoring dashboard, deadletter inspect/retry, on-demand reclassify + watch
-registration, a runtime `dryRun` toggle, and (on GKE) training control. Google
-sign-in, restricted to an email allowlist. Setup in
+registration, a runtime `dryRun` toggle, and (when the worker runs in-cluster)
+training control. Google sign-in, restricted to an email allowlist. Setup in
 [`docs/setup.md`](docs/setup.md) ("Operations web UI"); production specifics in
-[`docs/deploy-suga-gcp.md`](docs/deploy-suga-gcp.md) §5a–§6a.
+[`docs/deploy-suga-aws.md`](docs/deploy-suga-aws.md) §5.
 
 ## Commands
 
@@ -86,8 +87,8 @@ training/       Python training pipeline (pull → prepare → train → tune �
 web/            React + Vite ops-UI SPA
 models/         Exported model artifacts (model-v{N}.json); example.json fixture
 config/         config.example.yml (copy to config.yml)
-deploy/         GKE manifests — CronJobs + RBAC
-docs/           setup.md, deploy-suga-gcp.md, cloud-migration/, web-ui/
+deploy/         EKS trainer CronJob + RBAC + IAM policies (deploy/iam/)
+docs/           setup.md, deploy-suga-aws.md, cloud-migration/, web-ui/
 SPEC.md         System specification
 ```
 

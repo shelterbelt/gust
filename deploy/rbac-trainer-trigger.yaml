@@ -1,20 +1,21 @@
 # RBAC for the ops UI's training control (Phase 4).
 #
-# Grants the worker's `gst-worker` Kubernetes service account just enough to
-# trigger and observe retrains from the browser:
+# ⚠️ NOT used in the AWS + Suga topology. The HUD's training-trigger needs the
+# worker to run *in the same cluster* as the trainer CronJob so it can create
+# Jobs via the k8s API. On Suga the worker runs on Suga-managed infra, outside
+# your EKS cluster, so it can't reach the cluster API — the trigger stays
+# disabled (GST_TRAIN_CRONJOB unset) and the HUD shows eval metrics only. See
+# docs/deploy-suga-aws.md.
+#
+# This manifest applies only if you run the *worker* in-cluster (e.g. a future
+# enterprise Suga that deploys into your EKS, or a self-hosted EKS deployment)
+# and want HUD-triggered retrains. It grants the worker's `gst-worker`
+# ServiceAccount just enough to trigger and observe retrains:
 #   - create Jobs (a manual run, created from the gst-trainer CronJob template)
 #   - get/list CronJobs (to read the jobTemplate) and Jobs (run status)
+# Namespace-scoped and limited to the batch API group — nothing else.
 #
-# Namespace-scoped (Role, not ClusterRole) and limited to the batch API group —
-# the worker cannot touch anything else.
-#
-# ⚠️ Confirm Suga permits binding this Role/RoleBinding to the pod's KSA. If it
-# does not, drop the training-trigger feature (the UI hides the tab when it is
-# unconfigured) or use the documented "trainer-polls-a-flag" fallback. See
-# docs/deploy-suga-gcp.md.
-#
-# Substitute NAMESPACE before `kubectl apply` (the namespace the worker +
-# CronJobs run in).
+# Substitute NAMESPACE before `kubectl apply`.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

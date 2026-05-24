@@ -1,0 +1,16 @@
+{
+  "Comment": "Worker (Suga, via a scoped IAM user access key) — read config + model + eval. Replace BUCKET. Attach to the IAM user whose access key is injected into the Suga service as AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY. Read-only on one bucket; rotate the key periodically.",
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadArtifacts",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": [
+        "arn:aws:s3:::BUCKET/config/*",
+        "arn:aws:s3:::BUCKET/models/*",
+        "arn:aws:s3:::BUCKET/eval/*"
+      ]
+    }
+  ]
+}

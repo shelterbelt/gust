@@ -51,16 +51,17 @@ logging:
 # only after a dry-run window you trust.
 dryRun: true
 
-# --- Cloud deploy (GKE via Suga) — env vars, not config keys ----------------
-# All opt-in; unset = the local-path behavior above. See docs/deploy-suga-gcp.md.
+# --- Cloud deploy (Suga + AWS) — env vars, not config keys ------------------
+# All opt-in; unset = the local-path behavior above. See docs/deploy-suga-aws.md.
 #   GST_CONFIG=s3://BUCKET/config/config.yml         pull this file from a bucket at boot
 #   GST_MODEL_URI=s3://BUCKET/models/current.json    mirror + hot-reload the model
-#   GST_GMAIL_TOKEN='{...}'                           OAuth token inline (omit paths.secrets)
-#   GST_ARTIFACTS_BUCKET=BUCKET                       trainer publish target (trainer only)
 #   GST_EVAL_URI=s3://BUCKET/eval/latest.json         show eval metrics in the UI (worker; optional)
+#   GST_GMAIL_TOKEN='{...}'                           OAuth token inline (omit paths.secrets)
+#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION   worker S3 read creds (Suga)
+#   GST_ARTIFACTS_BUCKET=BUCKET                       trainer publish target (trainer only)
 #   GST_MODEL_POLL_SECONDS=30                         model poll cadence (optional)
 #
-# --- Operations web UI (opt-in; unset = no UI) — see docs/deploy-suga-gcp.md ---
+# --- Operations web UI (opt-in; unset = no UI) — see docs/deploy-suga-aws.md ---
 #   GST_UI_ENABLED=true                               mount the embedded ops console
 #   GST_UI_PUBLIC_URL=https://HOST                    origin; /auth/callback derived from it
 #   GST_UI_OAUTH_CLIENT_ID / GST_UI_OAUTH_CLIENT_SECRET   Google OAuth Web client

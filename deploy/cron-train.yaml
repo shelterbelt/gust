@@ -1,18 +1,19 @@
-# Trainer CronJob — weekly retrain + publish.
+# Trainer CronJob — weekly retrain + publish. Runs in your own EKS cluster.
 #
 # Uses the TRAINER image. Runs the full pipeline (`make train`: pull → prepare
 # → fit → tune → export) then `make publish`, which overwrites
-# gs://BUCKET/models/current.json. The worker polls that object's generation and
-# hot-reloads within its poll interval (~30s) — the model artifact is the only
-# coupling between training and labeling.
+# s3://BUCKET/models/current.json. The worker (on Suga) polls that object's
+# ETag and hot-reloads within its poll interval — the model artifact is the
+# only coupling between training and labeling.
 #
 # VERSION is stamped from the run date (YYYYMMDD) so each retrain keeps a
 # distinct models/model-v{N}.json history while current.json tracks the latest.
 #
-# Placeholders to substitute before `kubectl apply` (see docs/deploy-suga-gcp.md):
-#   REGION-docker.pkg.dev/PROJECT_ID/REPO/gmail-smart-tagging-trainer:TAG
-#   BUCKET                            (GST_ARTIFACTS_BUCKET — name only, no gs://)
-#   gst-trainer                       (KSA bound to the gst-trainer GSA via Workload Identity)
+# Placeholders to substitute before `kubectl apply` (see docs/deploy-suga-aws.md):
+#   ghcr.io/OWNER/gmail-smart-tagging-trainer:TAG
+#   BUCKET                            (GST_ARTIFACTS_BUCKET — name only, no s3://)
+#   AWS_REGION                        e.g. us-east-1
+#   gst-trainer                       (ServiceAccount annotated for IRSA → S3 write)
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -37,13 +38,14 @@ spec:
             app: gmail-smart-tagging
             component: trainer
         spec:
-          # KSA bound to the gst-trainer GSA (roles/storage.objectAdmin on the
-          # bucket — it must overwrite current.json).
+          # ServiceAccount annotated with eks.amazonaws.com/role-arn for an IAM
+          # role that can write to the bucket (s3:PutObject — it overwrites
+          # current.json). See deploy/iam/trainer-policy.json + the deploy guide.
           serviceAccountName: gst-trainer
           restartPolicy: OnFailure
           containers:
             - name: trainer
-              image: REGION-docker.pkg.dev/PROJECT_ID/REPO/gmail-smart-tagging-trainer:TAG
+              image: ghcr.io/OWNER/gmail-smart-tagging-trainer:TAG
               # train then publish, chained so publish only runs on a clean
               # train. VERSION is the run date; -e fails the job on either step.
               command: ["sh", "-c"]
@@ -57,6 +59,9 @@ spec:
                 # Publish target bucket (name only — publish.py prefixes models/).
                 - name: GST_ARTIFACTS_BUCKET
                   value: BUCKET
+                # Region for the boto3 S3 client. (Credentials come from IRSA.)
+                - name: AWS_REGION
+                  value: AWS_REGION
                 # Gmail OAuth token for `make pull-data`.
                 - name: GST_GMAIL_TOKEN
                   valueFrom:

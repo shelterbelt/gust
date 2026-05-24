@@ -21,6 +21,17 @@ Implications for the tasks below:
 
 The tasks-1–7 table below was the GCP/GCS/Pub-Sub plan; it stays as history. The S3/polling delta in the message above supersedes it.
 
+### Confirmed Suga capabilities → task-6 deploy decisions (2026-05-24)
+Answers from the user's Suga test-drive account (individual, **not** enterprise):
+- **Suga-into-your-EKS:** enterprise-only → not available here. So the worker runs on **Suga-managed infra, outside EKS** ⇒ no IRSA for the worker; it reaches S3 with a **scoped read-only IAM access key** injected as Suga env secrets (`AWS_ACCESS_KEY_ID/SECRET/REGION`).
+- **Secrets as env vars:** yes (the access-key + `GST_GMAIL_TOKEN` + OAuth/UI secrets path).
+- **Managed persistent volume:** yes → mount it at `cfg.paths.state` for the poll cursor / deadletter / overrides (no need to move that state to S3).
+- **Stable public HTTPS URL:** yes → `GST_UI_PUBLIC_URL` + matching `/auth/callback` redirect URI in the Google OAuth client.
+- **GHCR pull creds:** yes, via the Suga PaaS UI.
+- **Egress:** assumed open (Gmail, S3, Google OAuth) — verify if Suga sandboxes egress.
+
+Trainer stays an **EKS CronJob** with an **IRSA** role for S3 *write* (keyless). `deploy/rbac-trainer-trigger.yaml` applies only to the in-cluster-worker case (HUD-triggered training); on Suga the worker is external so the trigger stays disabled (eval-display-only, task 4).
+
 ### S3/Suga task status
 | # | Task | Status |
 |---|------|--------|
@@ -29,7 +40,7 @@ The tasks-1–7 table below was the GCP/GCS/Pub-Sub plan; it stays as history. T
 | 3 | `training/publish.py` → boto3 (`upload_file`, returns `s3://`); test mocks the S3 client; `+boto3>=1.34`. `google-cloud-storage` now unused on the Py side (task 5 removes it). | ✅ done — verify green (232 TS / 105 Py) |
 | 4 | Split routes into `registerTrainingControlRoutes` (k8s trigger, gated on `GST_TRAIN_CRONJOB`) + `registerEvalRoutes` (gated on `GST_EVAL_URI`, gs://or s3://). `readEval(uri)` is now scheme-aware; SPA shows eval even when the trigger is off. `GST_ARTIFACTS_BUCKET` is now trainer-only. | ✅ done — verify green (233 TS / 105 Py) |
 | 5 | Removed `@google-cloud/storage` + `google-cloud-storage`; deleted `src/cloud/gcs.ts` + its test. `objectStore.ts` is now S3-only (seam kept). `@google-cloud/pubsub` retained (opt-in). NOTE: `gcsSync.ts`/`GcsModelSync` name is now legacy (syncs from S3) — cosmetic rename deferred. | ✅ done — verify green (224 TS / 105 Py) |
-| 6 | Deploy: `cron-train.yaml`→GHCR+IRSA; S3 bucket+IAM; Suga service config; split docs. (`docs/deploy-suga-gcp.md` still refs the deleted `cron-watch.yaml` — fix in this rewrite.) | ⬜ |
+| 6 | `cron-train.yaml`→EKS/GHCR/IRSA; `deploy/iam/{trainer,worker}-policy.json`; new `docs/deploy-suga-aws.md` (replaces the deleted GCP guide); rbac-trigger marked in-cluster-only; README/setup/config-example refs updated. Worker config now via `GST_CONFIG=s3://`. | ✅ done — docs/manifests (not verify-covered); apply against live S3/EKS/Suga |
 
 ## Task status
 
