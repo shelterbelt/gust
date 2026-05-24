@@ -1,10 +1,11 @@
 # Deploying with Suga + AWS
 
 How to run gmail-smart-tagging with the worker + ops HUD on **Suga** (a BYOC
-control plane; here it runs the container on Suga-managed infra) and the
-**trainer** as a **CronJob in your own EKS cluster**, with model/config/eval
-artifacts in **S3**. GCP is used only for the Gmail API (OAuth) — no GCP
-infrastructure.
+control plane; here it runs the container on Suga-managed infra), with
+model/config/eval artifacts in **S3** and training run **manually** from your
+machine (`make train && make publish`). GCP is used only for the Gmail API
+(OAuth) — no GCP infrastructure, and no cluster required. Automating the trainer
+on EKS/ECS is an optional appendix (§6a).
 
 Architecture and the decisions behind it are in
 [`cloud-migration/PROGRESS.md`](./cloud-migration/PROGRESS.md) (read the
@@ -12,17 +13,18 @@ Architecture and the decisions behind it are in
 superseded GCP design). For local / single-host Docker, see [`setup.md`](./setup.md).
 
 ```
- Trainer CronJob (EKS, weekly) ──upload──▶  s3://BUCKET/models/current.json ──poll(ETag)/read──▶  Worker + HUD
-   pull → train → publish (boto3)           s3://BUCKET/eval/latest.json     ──read──▶            (Suga service, 1 replica)
-                                            s3://BUCKET/config/config.yml    ──read(boot)──▶
-   IRSA role (S3 write)                                                       Worker ── poll history ──▶ Gmail
-                                            scoped IAM user key (S3 read) ──▶ Worker state (cursor + deadletter)
-                                                                              ──▶ Suga-managed volume at /app/data
+ You (local): make train → publish (boto3) ──▶  s3://BUCKET/models/current.json ──poll(ETag)──▶  Worker + HUD
+                                                 s3://BUCKET/eval/latest.json     ──read──▶        (Suga service, 1 replica)
+                                                 s3://BUCKET/config/config.yml    ──read(boot)──▶
+   your AWS identity (S3 write)                                                    Worker ── poll history ──▶ Gmail
+                                                 scoped IAM user key (S3 read) ──▶ Worker state (cursor + deadletter)
+                                                                                  ──▶ Suga-managed volume at /app/data
 ```
 
 Transport is **polling** (no Pub/Sub, no watch-renewer). The worker reaches S3
-with a scoped read-only IAM **access key** (Suga runs it outside your EKS
-cluster, so IRSA isn't available to it); the EKS trainer writes via **IRSA**.
+with a scoped read-only IAM **access key** (Suga runs it outside any cluster of
+yours, so IRSA isn't available to it); manual `make publish` writes with your
+own AWS identity.
 
 Substitute throughout:
 
@@ -38,40 +40,38 @@ Substitute throughout:
 
 ## 0. Prerequisites
 
-- An EKS cluster (for the trainer CronJob) with an **IAM OIDC provider** enabled
-  (`eksctl utils associate-iam-oidc-provider --cluster NAME --approve`), and
-  `kubectl` pointed at it.
-- AWS CLI authenticated; permission to create S3 buckets + IAM roles/users.
+- AWS CLI authenticated; permission to create an S3 bucket + IAM users, and to
+  write to the bucket (training publishes from your machine — see §6).
 - A Suga account with the GitHub repo or a GHCR image available.
 - OAuth completed once (locally) so you have an authorized-user token JSON — see
-  [`setup.md` §5](./setup.md). In the cloud this token is supplied via the
-  `GST_GMAIL_TOKEN` env var, not a mounted file.
+  [`setup.md` §5](./setup.md). The Suga worker gets this via the
+  `GST_GMAIL_TOKEN` env var; local training reads `secrets/gmail-token.json`.
 - A working local `make verify`.
+
+> **Trainer = manual/local by default.** This guide retrains by running
+> `make train && make publish` from your machine (§6) — no cluster, no standing
+> infra. Automating it on EKS/ECS is an optional appendix (§6a); skip §6a and
+> you need no Kubernetes at all.
 
 ---
 
-## 1. Build and push the images to GHCR
+## 1. Build and push the worker image to GHCR
 
-Two images: the Node **worker** (the long-running service — bundles the HUD SPA)
-and the Python **trainer** (the EKS CronJob).
+The Suga service runs the Node **worker** image (it bundles the HUD SPA):
 
 ```bash
 echo "$GHCR_TOKEN" | docker login ghcr.io -u OWNER --password-stdin
 
 make docker-build-worker
-make docker-build-trainer
-
 WORKER=ghcr.io/OWNER/gmail-smart-tagging-worker:TAG
-TRAINER=ghcr.io/OWNER/gmail-smart-tagging-trainer:TAG
-
-docker tag gmail-smart-tagging-worker:latest  "$WORKER"  && docker push "$WORKER"
-docker tag gmail-smart-tagging-trainer:latest "$TRAINER" && docker push "$TRAINER"
+docker tag gmail-smart-tagging-worker:latest "$WORKER" && docker push "$WORKER"
 ```
 
-If the GHCR packages are private: give **Suga** registry credentials in its
-PaaS UI (for the worker), and create an `imagePullSecret` in EKS for the trainer
-(`kubectl create secret docker-registry ghcr --docker-server=ghcr.io …` and
-reference it from the CronJob's `imagePullSecrets`).
+(The Python **trainer** image is only needed if you containerize/automate
+training in §6a. For manual retrains you run the trainer in your local venv.)
+
+If the GHCR worker package is private, give **Suga** registry credentials in its
+PaaS UI. (The EKS `imagePullSecret` for the trainer image is covered in §6a.)
 
 ---
 
@@ -106,22 +106,8 @@ read once at boot). The model does **not** require a restart — it hot-reloads.
 
 ## 3. IAM
 
-Two principals, each least-privileged to this one bucket. Policy documents are in
-[`deploy/iam/`](../deploy/iam/) — replace `BUCKET` in each.
-
-**Trainer (EKS, keyless via IRSA)** — write `models/*` + `eval/*`:
-
-```bash
-eksctl create iamserviceaccount \
-  --cluster YOUR_CLUSTER --name gst-trainer --namespace default \
-  --attach-policy-arn "$(aws iam create-policy --policy-name gst-trainer \
-      --policy-document file://deploy/iam/trainer-policy.json \
-      --query Policy.Arn --output text)" \
-  --approve
-```
-
-This creates the `gst-trainer` ServiceAccount already annotated with the role
-ARN (`eks.amazonaws.com/role-arn`) that `deploy/cron-train.yaml` references.
+Two capabilities, each least-privileged to this one bucket. Policy documents are
+in [`deploy/iam/`](../deploy/iam/) — replace `BUCKET` in each.
 
 **Worker (Suga, access key)** — read `config/* models/* eval/*`:
 
@@ -136,8 +122,17 @@ You'll inject the key/secret into the Suga service in §5. It's read-only on one
 bucket, so a leak is low-blast-radius — but **rotate it periodically** (re-run
 `create-access-key`, update the Suga env, delete the old key).
 
-> If you later move to an enterprise Suga that deploys into your EKS cluster,
-> replace this user with an IRSA role (like the trainer) and delete the key.
+**Publishing (write `models/*` + `eval/*`)** — for manual retrains (§6) this is
+just *your own* AWS identity. If your CLI user is an admin you're already done;
+otherwise attach the trainer policy to your user:
+
+```bash
+aws iam put-user-policy --user-name YOUR_CLI_USER \
+  --policy-name gst-publish --policy-document file://deploy/iam/trainer-policy.json
+```
+
+(If you later automate training on EKS/ECS — §6a — that policy attaches to an
+IRSA role or ECS task role instead, keylessly.)
 
 Gmail access is independent of AWS IAM — it uses the OAuth token below.
 
@@ -145,13 +140,13 @@ Gmail access is independent of AWS IAM — it uses the OAuth token below.
 
 ## 4. The Gmail token
 
-The trainer (and the worker) read the OAuth token from `GST_GMAIL_TOKEN`.
+- **Suga worker:** supply the OAuth token JSON as a *Sensitive* env var
+  `GST_GMAIL_TOKEN`.
+- **Local training (§6):** uses `secrets/gmail-token.json` directly (via
+  `paths.secrets` in your local `config.yml`) — no extra setup.
 
-- **EKS trainer:** a Kubernetes Secret named `gst-gmail-token`, key `token`:
-  ```bash
-  kubectl create secret generic gst-gmail-token --from-file=token=secrets/gmail-token.json
-  ```
-- **Suga worker:** supply the same JSON as a *Sensitive* env var `GST_GMAIL_TOKEN`.
+(If you automate training on EKS — §6a — the job reads the token from a
+`gst-gmail-token` Kubernetes Secret instead.)
 
 ---
 
@@ -214,22 +209,41 @@ re-checked. Sign in at `https://HOST/`.
 
 ---
 
-## 6. Apply the trainer CronJob (EKS)
+## 6. Retrain (manual)
 
-Substitute the placeholders in [`deploy/cron-train.yaml`](../deploy/cron-train.yaml)
-(image ref, `BUCKET`, `AWS_REGION`; the `gst-trainer` SA was created in §3), then:
+No cluster needed — retrain from your machine (or any box with the repo + a
+local `make install`) whenever you want a fresh model. `make publish` writes to
+S3 via boto3; the Suga worker polls `current.json`'s ETag and hot-reloads within
+its poll interval — no restart, no redeploy.
 
 ```bash
-kubectl apply -f deploy/cron-train.yaml   # weekly retrain + publish
+# AWS creds that can write the bucket (your CLI identity from §3) + region
+export AWS_REGION=AWS_REGION
+export GST_ARTIFACTS_BUCKET=BUCKET
+
+V=$(date +%Y%m%d)
+make train VERSION="$V"      # pull → prepare → fit → tune → export (uses secrets/gmail-token.json)
+make publish VERSION="$V"    # upload model-v$V.json + current.json + eval/latest.json → S3
 ```
 
-`gst-trainer` (`0 9 * * 0`) runs `make train` then `make publish` with
-`VERSION=$(date +%Y%m%d)`, overwriting `current.json` and uploading
-`eval/latest.json`. `concurrencyPolicy: Forbid` keeps retrains from overlapping.
-Credentials come from IRSA; no key in the manifest.
+`make publish` overwrites `current.json` (promotes the model) and uploads
+`eval/latest.json` (the HUD's Training tab reads it). Each run also keeps a
+versioned `models/model-v$V.json` in the bucket.
 
-`deploy/rbac-trainer-trigger.yaml` is **not** applied here — it only matters if
-the worker runs in-cluster (see its header).
+### 6a. Optional: automate it (EKS / ECS)
+
+If you later want hands-off weekly retrains, the trainer image + scheduler live
+in [`deploy/`](../deploy/):
+
+- **EKS CronJob** — `deploy/cron-train.yaml` (GHCR image, IRSA → S3 write). Push
+  the trainer image (§1), give the publishing policy to an IRSA role instead of
+  your CLI user (§3), store the Gmail token as the `gst-gmail-token` Secret (§4),
+  then `kubectl apply -f deploy/cron-train.yaml`. ⚠️ A cluster is ~$100/mo idle
+  for a weekly job — see PROGRESS.md for the cost discussion.
+- **ECS Scheduled Task (Fargate)** — pay-per-run; not yet scaffolded here.
+
+`deploy/rbac-trainer-trigger.yaml` applies only if the *worker* also runs
+in-cluster (see its header); on Suga it does not.
 
 ---
 
@@ -239,10 +253,9 @@ the worker runs in-cluster (see its header).
 # Worker + HUD healthy (Suga public URL)
 curl -s https://HOST/healthz        # expect 200 + model version
 
-# Trainer publishes; worker hot-reloads within the poll interval
-kubectl create job --from=cronjob/gst-trainer train-smoke
-kubectl logs -f job/train-smoke     # train → publish → new current.json in S3
-# then watch the worker log report a model reload at the new ETag
+# Publish a model, then watch the worker hot-reload within the poll interval
+make publish VERSION="$(date +%Y%m%d)"   # → new current.json in S3
+# tail the Suga service logs: expect a "synced model from S3" reload at the new ETag
 ```
 
 Send yourself a test email and confirm labels are applied (set `dryRun: false`
@@ -259,7 +272,7 @@ you trust).
   hot-reloads — no restart.
 - **Rotate the worker's AWS key:** `aws iam create-access-key`, update the Suga
   *Sensitive* env vars, then delete the old key.
-- **Rotate the Gmail token:** update the worker's `GST_GMAIL_TOKEN` env var and
-  the EKS `gst-gmail-token` Secret; restart.
+- **Rotate the Gmail token:** update the worker's `GST_GMAIL_TOKEN` env var (and
+  your local `secrets/gmail-token.json`); restart the worker.
 - **Inspect the deadletter queue:** `/app/data/state/deadletter.jsonl` on the
   worker volume — or the HUD's Deadletter tab.

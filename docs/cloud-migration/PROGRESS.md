@@ -30,7 +30,7 @@ Answers from the user's Suga test-drive account (individual, **not** enterprise)
 - **GHCR pull creds:** yes, via the Suga PaaS UI.
 - **Egress:** assumed open (Gmail, S3, Google OAuth) — verify if Suga sandboxes egress.
 
-Trainer stays an **EKS CronJob** with an **IRSA** role for S3 *write* (keyless). `deploy/rbac-trainer-trigger.yaml` applies only to the in-cluster-worker case (HUD-triggered training); on Suga the worker is external so the trigger stays disabled (eval-display-only, task 4).
+**Trainer = manual/local** (revised 2026-05-24, after the cost check): run `make train && make publish` from your machine — EKS for a weekly job is ~$100/mo idle (control plane + NAT), not worth it. `make publish` writes to S3 with your own AWS identity (attach `deploy/iam/trainer-policy.json` to your CLI user if not admin). The EKS CronJob (`deploy/cron-train.yaml`) + `rbac-trainer-trigger.yaml` are kept as an **optional automation** path (docs §6a), not the default. HUD trigger stays disabled (eval-display-only, task 4).
 
 ### S3/Suga task status
 | # | Task | Status |
