@@ -43,6 +43,13 @@ spec:
           # current.json). See deploy/iam/trainer-policy.json + the deploy guide.
           serviceAccountName: gst-trainer
           restartPolicy: OnFailure
+          # If the GHCR package is private, create the pull secret (see
+          # docs/deploy-suga-aws.md §1) and uncomment:
+          #   kubectl create secret docker-registry ghcr \
+          #     --docker-server=ghcr.io --docker-username=GH_USER \
+          #     --docker-password=GH_PAT --namespace=default
+          # imagePullSecrets:
+          #   - name: ghcr
           containers:
             - name: trainer
               image: ghcr.io/OWNER/gmail-smart-tagging-trainer:TAG
