@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GsLocation, ObjectStore } from "../../src/cloud/gcs.js";
+import type { ObjectLocation, ObjectStore } from "../../src/cloud/objectStore.js";
 import { GcsModelSync, resolvePollIntervalMs } from "../../src/model/gcsSync.js";
 import type { Logger } from "../../src/pubsub/worker.js";
 
@@ -11,11 +11,11 @@ function makeStore(): {
   store: ObjectStore;
   setGeneration: (g: string) => void;
   failNext: () => void;
-  downloads: { loc: GsLocation; dest: string }[];
+  downloads: { loc: ObjectLocation; dest: string }[];
 } {
   let generation = "1";
   let fail = false;
-  const downloads: { loc: GsLocation; dest: string }[] = [];
+  const downloads: { loc: ObjectLocation; dest: string }[] = [];
   const store: ObjectStore = {
     async getGeneration() {
       if (fail) {

@@ -2,13 +2,13 @@ import { writeFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import type { GsLocation, ObjectStore } from "../../src/cloud/gcs.js";
+import type { ObjectLocation, ObjectStore } from "../../src/cloud/objectStore.js";
 import { readEval } from "../../src/ui/training/eval.js";
 
 /** Fake store: download writes the given JSON to destPath; or throws (missing). */
 function storeReturning(json: unknown): ObjectStore {
   return {
-    async download(_loc: GsLocation, destPath: string) {
+    async download(_loc: ObjectLocation, destPath: string) {
       writeFileSync(destPath, JSON.stringify(json));
     },
     async getGeneration() {

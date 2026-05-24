@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { ObjectStore } from "../../src/cloud/gcs.js";
+import type { ObjectStore } from "../../src/cloud/objectStore.js";
 import { loadConfig, loadConfigResolved } from "../../src/config/load.js";
 
 const VALID_YAML = `
@@ -175,6 +175,22 @@ describe("loadConfig", () => {
     expect(downloads).toEqual(["gst-artifacts/config/config.yml"]);
     expect(config.gmail.account).toBe("user@example.com");
     expect(config.notification.kind).toBe("pubsub");
+  });
+
+  it("loadConfigResolved downloads an s3:// config then parses it", async () => {
+    const downloads: string[] = [];
+    const store: ObjectStore = {
+      async download(loc, destPath) {
+        downloads.push(`${loc.bucket}/${loc.object}`);
+        writeFileSync(destPath, VALID_YAML);
+      },
+      async getGeneration() {
+        return "1";
+      },
+    };
+    const config = await loadConfigResolved("s3://gst-artifacts/config/config.yml", store);
+    expect(downloads).toEqual(["gst-artifacts/config/config.yml"]);
+    expect(config.gmail.account).toBe("user@example.com");
   });
 
   it("reports every validation problem in one message when multiple fields are bad", () => {

@@ -9,7 +9,7 @@
  * main). Reusing reload() means the corrupt-artifact-keeps-previous-model
  * handling lives in exactly one place.
  */
-import { downloadObject, getGeneration, type ObjectStore } from "../cloud/gcs.js";
+import { downloadObject, getGeneration, type ObjectStore } from "../cloud/objectStore.js";
 import type { Logger } from "../pubsub/worker.js";
 
 /** Default model poll cadence when GST_MODEL_POLL_SECONDS is unset/invalid. */

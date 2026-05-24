@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { downloadObject, type ObjectStore } from "../../cloud/gcs.js";
+import { downloadObject, type ObjectStore } from "../../cloud/objectStore.js";
 
 /** Metrics as written by training/train.py (snake_case), passed through as-is. */
 export interface EvalMetrics {

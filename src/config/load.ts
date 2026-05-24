@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parse as parseYaml, YAMLParseError } from "yaml";
 import { z } from "zod";
 
-import { downloadObject, isGsUri, type ObjectStore } from "../cloud/gcs.js";
+import { downloadObject, isObjectUri, type ObjectStore } from "../cloud/objectStore.js";
 import {
   CONFIG_ENV_VAR,
   ConfigSchema,
@@ -24,7 +24,7 @@ export async function resolveConfigSource(
   store?: ObjectStore,
 ): Promise<string> {
   const chosen = source ?? process.env[CONFIG_ENV_VAR] ?? DEFAULT_CONFIG_PATH;
-  if (!isGsUri(chosen)) return chosen;
+  if (!isObjectUri(chosen)) return chosen;
   const dest = join(tmpdir(), "gst-config.yml");
   await downloadObject(chosen, dest, store);
   return dest;

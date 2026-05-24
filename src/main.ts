@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { PubSub, type Subscription, type Message } from "@google-cloud/pubsub";
 import pino from "pino";
 
-import { downloadObject, isGsUri } from "./cloud/gcs.js";
+import { downloadObject, isObjectUri } from "./cloud/objectStore.js";
 import { loadConfigResolved } from "./config/load.js";
 import { buildService, GmailClient, loadCredentials } from "./gmail/client.js";
 import { GcsModelSync, resolvePollIntervalMs } from "./model/gcsSync.js";
@@ -117,11 +117,11 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const auth = await loadCredentials(cfg.paths.secrets);
   const gmail = new GmailClient(buildService(auth));
 
-  // Model source: a gs:// URI (cloud) is mirrored to cfg.paths.model and kept
-  // fresh by GcsModelSync (poll → download → reload). Otherwise the local path
-  // is watched via fs.watch, exactly as before.
+  // Model source: an object-store URI (gs:// or s3://) is mirrored to
+  // cfg.paths.model and kept fresh by GcsModelSync (poll → download → reload).
+  // Otherwise the local path is watched via fs.watch, exactly as before.
   const modelUri = process.env.GST_MODEL_URI;
-  if (isGsUri(modelUri)) {
+  if (isObjectUri(modelUri)) {
     await downloadObject(modelUri, cfg.paths.model);
   }
   const initialModel = await loadModel(cfg.paths.model);
@@ -129,7 +129,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const reloader = new ModelHotReloader({ path: cfg.paths.model, holder, logger });
 
   let stopModelSync: () => void = () => {};
-  if (isGsUri(modelUri)) {
+  if (isObjectUri(modelUri)) {
     const sync = new GcsModelSync({
       uri: modelUri,
       destPath: cfg.paths.model,
