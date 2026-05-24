@@ -20,7 +20,8 @@ __pycache__/
 
 # Project data and exported model artifacts
 data/
-models/*.json
+models/*
+!models/README.md
 !models/example.json
 
 # Secrets — never commit
@@ -29,3 +30,4 @@ secrets/*
 
 # Local runtime config (the example.yml is the committed template)
 config/config.yml
+config/config.production.yml
