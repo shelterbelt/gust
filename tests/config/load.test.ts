@@ -153,7 +153,7 @@ describe("loadConfig", () => {
     }
   });
 
-  // ---- loadConfigResolved: gs:// source -----------------------------------
+  // ---- loadConfigResolved: s3:// source -----------------------------------
 
   it("loadConfigResolved reads a local path without touching the store", async () => {
     const p = writeConfig(VALID_YAML);
@@ -167,23 +167,6 @@ describe("loadConfig", () => {
     };
     const config = await loadConfigResolved(p, throwingStore);
     expect(config.gmail.account).toBe("user@example.com");
-  });
-
-  it("loadConfigResolved downloads a gs:// config then parses it", async () => {
-    const downloads: string[] = [];
-    const store: ObjectStore = {
-      async download(loc, destPath) {
-        downloads.push(`${loc.bucket}/${loc.object}`);
-        writeFileSync(destPath, VALID_YAML);
-      },
-      async getGeneration() {
-        return "1";
-      },
-    };
-    const config = await loadConfigResolved("gs://gst-artifacts/config/config.yml", store);
-    expect(downloads).toEqual(["gst-artifacts/config/config.yml"]);
-    expect(config.gmail.account).toBe("user@example.com");
-    expect(config.notification.kind).toBe("pubsub");
   });
 
   it("loadConfigResolved downloads an s3:// config then parses it", async () => {

@@ -28,7 +28,7 @@ The tasks-1–7 table below was the GCP/GCS/Pub-Sub plan; it stays as history. T
 | 2 | Polling = default (`notification` schema default + flipped example config); deleted `deploy/cron-watch.yaml`. Pub/Sub code kept as opt-in. | ✅ done — verify green (232 TS / 105 Py) |
 | 3 | `training/publish.py` → boto3 (`upload_file`, returns `s3://`); test mocks the S3 client; `+boto3>=1.34`. `google-cloud-storage` now unused on the Py side (task 5 removes it). | ✅ done — verify green (232 TS / 105 Py) |
 | 4 | Split routes into `registerTrainingControlRoutes` (k8s trigger, gated on `GST_TRAIN_CRONJOB`) + `registerEvalRoutes` (gated on `GST_EVAL_URI`, gs://or s3://). `readEval(uri)` is now scheme-aware; SPA shows eval even when the trigger is off. `GST_ARTIFACTS_BUCKET` is now trainer-only. | ✅ done — verify green (233 TS / 105 Py) |
-| 5 | Drop GCS deps only: `@google-cloud/storage`, `google-cloud-storage`. **Keep** `@google-cloud/pubsub` (Pub/Sub opt-in retained). | ⬜ |
+| 5 | Removed `@google-cloud/storage` + `google-cloud-storage`; deleted `src/cloud/gcs.ts` + its test. `objectStore.ts` is now S3-only (seam kept). `@google-cloud/pubsub` retained (opt-in). NOTE: `gcsSync.ts`/`GcsModelSync` name is now legacy (syncs from S3) — cosmetic rename deferred. | ✅ done — verify green (224 TS / 105 Py) |
 | 6 | Deploy: `cron-train.yaml`→GHCR+IRSA; S3 bucket+IAM; Suga service config; split docs. (`docs/deploy-suga-gcp.md` still refs the deleted `cron-watch.yaml` — fix in this rewrite.) | ⬜ |
 
 ## Task status

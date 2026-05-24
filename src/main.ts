@@ -117,9 +117,9 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const auth = await loadCredentials(cfg.paths.secrets);
   const gmail = new GmailClient(buildService(auth));
 
-  // Model source: an object-store URI (gs:// or s3://) is mirrored to
-  // cfg.paths.model and kept fresh by GcsModelSync (poll → download → reload).
-  // Otherwise the local path is watched via fs.watch, exactly as before.
+  // Model source: an s3:// URI is mirrored to cfg.paths.model and kept fresh
+  // by GcsModelSync (poll → download → reload). Otherwise the local path is
+  // watched via fs.watch, exactly as before.
   const modelUri = process.env.GST_MODEL_URI;
   if (isObjectUri(modelUri)) {
     await downloadObject(modelUri, cfg.paths.model);
@@ -263,7 +263,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     );
 
     // Eval display and the training trigger mount independently. Eval metrics
-    // come from an object URI (gs:// or s3://) and need no cluster — the Suga
+    // come from an s3:// object URI and need no cluster — the Suga
     // worker shows S3-published metrics while training runs elsewhere (an EKS
     // CronJob). The trigger needs in-cluster k8s + a CronJob to clone from; on
     // failure (e.g. not in-cluster) we skip its routes rather than crash boot,

@@ -53,8 +53,8 @@ dryRun: true
 
 # --- Cloud deploy (GKE via Suga) — env vars, not config keys ----------------
 # All opt-in; unset = the local-path behavior above. See docs/deploy-suga-gcp.md.
-#   GST_CONFIG=gs://BUCKET/config/config.yml         pull this file from a bucket at boot
-#   GST_MODEL_URI=gs://BUCKET/models/current.json    mirror + hot-reload the model
+#   GST_CONFIG=s3://BUCKET/config/config.yml         pull this file from a bucket at boot
+#   GST_MODEL_URI=s3://BUCKET/models/current.json    mirror + hot-reload the model
 #   GST_GMAIL_TOKEN='{...}'                           OAuth token inline (omit paths.secrets)
 #   GST_ARTIFACTS_BUCKET=BUCKET                       trainer publish target (trainer only)
 #   GST_EVAL_URI=s3://BUCKET/eval/latest.json         show eval metrics in the UI (worker; optional)

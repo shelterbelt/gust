@@ -14,7 +14,7 @@ import {
 } from "./types.js";
 
 /**
- * Resolve a config source to a local path. A `gs://…` source (passed directly
+ * Resolve a config source to a local path. An `s3://…` source (passed directly
  * or via GST_CONFIG) is downloaded to a temp file and that path is returned;
  * a local path is returned unchanged. This is what lets a deploy ship config
  * in a bucket and reconfigure by reuploading + restarting — no image rebuild.
@@ -30,7 +30,7 @@ export async function resolveConfigSource(
   return dest;
 }
 
-/** Async config load that first resolves a `gs://` source to a local file. */
+/** Async config load that first resolves an `s3://` source to a local file. */
 export async function loadConfigResolved(
   source?: string,
   store?: ObjectStore,

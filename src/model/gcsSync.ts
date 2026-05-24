@@ -1,10 +1,10 @@
 /**
- * Keep a local model artifact in sync with a `gs://` object, so the worker
+ * Keep a local model artifact in sync with an `s3://` object, so the worker
  * can promote a model by reuploading to the bucket — no restart, no rebuild.
  *
  * This is the cloud counterpart to {@link ModelHotReloader}'s fs.watch: it
- * polls the object's generation (a monotonic id GCS bumps on every overwrite)
- * and, when it changes, downloads the new artifact to the same local path the
+ * polls the object's change token (the S3 ETag, which changes on every
+ * overwrite) and, when it changes, downloads the new artifact to the path the
  * reloader loads from and invokes `onChange` (wired to `reloader.reload()` in
  * main). Reusing reload() means the corrupt-artifact-keeps-previous-model
  * handling lives in exactly one place.
@@ -29,7 +29,7 @@ export function resolvePollIntervalMs(env: NodeJS.ProcessEnv): number {
 }
 
 export interface GcsModelSyncDeps {
-  /** Source object, e.g. gs://gst-artifacts/models/current.json. */
+  /** Source object, e.g. s3://gst-artifacts/models/current.json. */
   readonly uri: string;
   /** Local path to write to — the same path the ModelHotReloader loads. */
   readonly destPath: string;

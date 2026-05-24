@@ -4,7 +4,7 @@
  *   Control (needs in-cluster k8s + a trainer CronJob):
  *     POST /api/training/run     → trigger a retrain (409 if one is active)
  *     GET  /api/training/status  → recent runs
- *   Eval display (needs only an eval artifact URI, gs:// or s3://):
+ *   Eval display (needs only an eval artifact URI, s3://):
  *     GET  /api/training/eval    → latest eval metrics (or null)
  *
  * The split matters for the AWS+Suga deployment: the Suga worker shows eval

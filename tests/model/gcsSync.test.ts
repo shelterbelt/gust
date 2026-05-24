@@ -42,7 +42,7 @@ function makeStore(): {
 
 function makeSync(store: ObjectStore, onChange: () => Promise<void>): GcsModelSync {
   return new GcsModelSync({
-    uri: "gs://gst-artifacts/models/current.json",
+    uri: "s3://gst-artifacts/models/current.json",
     destPath: "/tmp/current.json",
     onChange,
     logger: silentLogger,
