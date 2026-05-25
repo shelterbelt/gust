@@ -6,7 +6,7 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 - [x] **T0** Add `better-sqlite3@12.10.0`; verified prebuilt binary opens a DB locally (Node 25) + in the worker image (Node 22/amd64, no Dockerfile change) _(deps: none)_
 
 ## Phase 1 — Foundation: durable store + capture
-- [ ] **T1** Assessment schema + `AssessmentStore` (insert / query+filters+paging / historyForMessage / prune) + `:memory:` tests _(deps: T0)_
+- [x] **T1** Assessment schema + `AssessmentStore` (insert / query+filters+paging / historyForMessage / prune) + `:memory:` tests _(deps: T0)_
 - [ ] **T2** Enriched `runPipeline` return + label/threshold resolver from `Model` + `classify()` persists (UI-gated, best-effort) _(deps: T1)_
 
 ### ✅ Checkpoint A — Foundation
