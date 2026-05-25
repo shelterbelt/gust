@@ -30,4 +30,4 @@ secrets/*
 
 # Local runtime config (the example.yml is the committed template)
 config/config.yml
-config/config.production.yml
+config/config.*.yml
