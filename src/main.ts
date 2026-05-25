@@ -294,8 +294,10 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     logger.info({ publicUrl: uiConfig.publicUrl }, "ops UI enabled");
   }
 
+  // Honor the platform-injected PORT (Cloud Run / Suga / most PaaS) so the
+  // proxy can reach us; fall back to 8080 for local + fixed-port deploys.
   const host = options.healthHost ?? "0.0.0.0";
-  const port = options.healthPort ?? 8080;
+  const port = options.healthPort ?? (Number(process.env.PORT) || 8080);
   await app.listen({ host, port });
 
   logger.info(
