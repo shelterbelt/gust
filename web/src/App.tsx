@@ -4,6 +4,7 @@ import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
 import { Dashboard } from "./pages/Dashboard.js";
 import { Deadletter } from "./pages/Deadletter.js";
 import { Operations } from "./pages/Operations.js";
+import { ReviewedMail } from "./pages/ReviewedMail.js";
 import { Training } from "./pages/Training.js";
 import "./App.css";
 
@@ -11,6 +12,7 @@ const queryClient = new QueryClient();
 
 const NAV = [
   { to: "/", label: "Dashboard", end: true },
+  { to: "/reviewed", label: "Reviewed Mail" },
   { to: "/deadletter", label: "Deadletter" },
   { to: "/operations", label: "Operations" },
   { to: "/training", label: "Training" },
@@ -38,6 +40,7 @@ export function App() {
         <main className="app-main">
           <Routes>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/reviewed" element={<ReviewedMail />} />
             <Route path="/deadletter" element={<Deadletter />} />
             <Route path="/operations" element={<Operations />} />
             <Route path="/training" element={<Training />} />

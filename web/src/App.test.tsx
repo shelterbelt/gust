@@ -21,10 +21,12 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "gmail-smart-tagging" })).toBeInTheDocument();
   });
 
-  it("renders navigation to all three pages", () => {
+  it("renders navigation to all pages", () => {
     render(<App />);
     expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reviewed Mail" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Deadletter" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Operations" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Training" })).toBeInTheDocument();
   });
 });

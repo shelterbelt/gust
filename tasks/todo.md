@@ -14,7 +14,7 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 
 ## Phase 2 — Browse history + Dashboard fix
 - [x] **T3** `GET /api/assessments` (filters + cursor paging) + typed client _(deps: T2)_
-- [ ] **T4** Reviewed Mail tab — History view (search/filter/table/infinite scroll) + nav _(deps: T3)_
+- [x] **T4** Reviewed Mail tab — History view (search/filter/table + cursor "Load more") + nav _(deps: T3)_ — note: label filter deferred (needs label-name list; API/store already support it)
 - [ ] **T5** Dashboard "Recent activity" → `/api/assessments?limit=50` _(deps: T3)_
 
 ### ✅ Checkpoint B — Browse + Dashboard
