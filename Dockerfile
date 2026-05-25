@@ -18,9 +18,9 @@
 #                  via GST_CONFIG=/app/config/config.example.yml.
 
 # No platform pin. This combined image is for local dev + `make docker-verify`
-# / `docker-train` only — it is NOT the deployed artifact. The images pushed to
-# the cluster (Dockerfile.worker / Dockerfile.trainer) pin linux/amd64 for the
-# GKE target; here we build natively for the build host (arm64 Macs, arm64
+# / `docker-train` only — it is NOT the deployed artifact. The deploy images
+# (Dockerfile.worker / Dockerfile.trainer) pin linux/amd64 for the Suga/EKS
+# target; here we build natively for the build host (arm64 Macs, arm64
 # EC2/t4g, or amd64 servers) to avoid emulation and platform-mismatch friction.
 FROM node:22-bookworm-slim
 

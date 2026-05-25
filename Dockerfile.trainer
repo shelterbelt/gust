@@ -1,13 +1,15 @@
 # gmail-smart-tagging — training image (Python only).
 #
-# Runs the batch pipeline on a schedule (GKE CronJob): `make train VERSION=N`
-# (pull → prepare → fit → tune → export) then `make publish VERSION=N`
-# (upload model-v{N}.json + overwrite current.json in $GST_ARTIFACTS_BUCKET).
-# Never long-running. The worker consumes the published current.json — the
-# only coupling between training and labeling.
+# Optional image for automating training (EKS/ECS — see docs/deploy-suga-aws.md
+# §6a). The default deploy retrains manually in a local venv, so this image
+# isn't required. Runs the batch pipeline: `make train VERSION=N` (pull →
+# prepare → fit → tune → export) then `make publish VERSION=N` (upload
+# model-v{N}.json + overwrite current.json in $GST_ARTIFACTS_BUCKET). Never
+# long-running. The worker consumes the published current.json — the only
+# coupling between training and labeling.
 #
 # Full bookworm (not slim) so scikit-learn/scipy OpenMP runtime libs are present.
-# Pinned amd64 for the GKE deploy target.
+# Pinned amd64 for the deploy target.
 
 FROM --platform=linux/amd64 python:3.11-bookworm
 WORKDIR /app

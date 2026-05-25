@@ -1,13 +1,12 @@
 # gmail-smart-tagging — labeling worker image (Node only).
 #
-# The long-running Suga service. Pulls config + model from GCS (GST_CONFIG=gs://…,
-# GST_MODEL_URI=gs://…), holds the Pub/Sub pull subscription, classifies and
-# applies labels, serves /healthz. Two-stage so the runtime image ships compiled
-# JS + production deps only — no tsx/typescript/eslint/vitest, no Python.
+# The long-running Suga service (also bundles the ops HUD SPA). Pulls config +
+# model from S3 (GST_CONFIG=s3://…, GST_MODEL_URI=s3://…), polls Gmail history,
+# classifies and applies labels, serves /healthz. Two-stage so the runtime image
+# ships compiled JS + production deps only — no tsx/typescript/eslint/vitest,
+# no Python.
 #
-# Reused by the watch-renewer CronJob via `node dist/cli/watch.js`.
-#
-# Pinned amd64: this is a deployed artifact and the GKE target only accepts
+# Pinned amd64: this is a deployed artifact and the Suga target only accepts
 # amd64. On an arm64 build host the pin emits an amd64 image (built under
 # emulation). The local-only combined Dockerfile is unpinned by contrast.
 

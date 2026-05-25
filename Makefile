@@ -113,8 +113,11 @@ clean:
 docker-build:
 	docker build -t gmail-smart-tagging:latest .
 
-# Split images for cloud deploy (Suga worker + GKE trainer CronJob). Tag +
-# push to Artifact Registry at deploy time; see docs/deploy-suga-gcp.md.
+# Split images for cloud deploy. Both pin linux/amd64 (see the Dockerfiles), so
+# they build amd64 even on an arm64 host (via emulation). Tag + push to GHCR at
+# deploy time; see docs/deploy-suga-aws.md.
+#   worker  — the Suga service (+ HUD); the only image deployed by default.
+#   trainer — optional, only for automating training on EKS/ECS (guide §6a).
 docker-build-worker:
 	docker build -f Dockerfile.worker -t gmail-smart-tagging-worker:latest .
 
