@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -146,6 +150,25 @@ describe("AssessmentStore", () => {
     const history = store.historyForMessage("m");
     expect(history).toHaveLength(2);
     expect(history.map((h) => h.modelVersion)).toEqual([7, 6]);
+  });
+
+  it("persists to disk and survives a reopen (restart), creating the parent dir", () => {
+    const dir = mkdtempSync(join(tmpdir(), "assess-"));
+    const path = join(dir, "nested", "assessments.db"); // parent dir does not exist yet
+    try {
+      const first = new AssessmentStore(path);
+      first.insert(make({ messageId: "durable" }));
+      first.close();
+
+      const reopened = new AssessmentStore(path);
+      try {
+        expect(reopened.query().entries.map((e) => e.messageId)).toEqual(["durable"]);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("prunes only rows older than the cutoff and returns the count", () => {

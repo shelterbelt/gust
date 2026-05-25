@@ -37,6 +37,8 @@ import {
 import { buildHealthApp, StandardHealthProvider } from "./server.js";
 import { mountUi } from "./ui/app.js";
 import { ActivityBuffer } from "./ui/activity.js";
+import { toNewAssessment } from "./ui/assessments/capture.js";
+import { AssessmentStore, type AssessmentSource } from "./ui/assessments/store.js";
 import { makeRequireSession, registerAuth } from "./ui/auth.js";
 import { loadUiConfig } from "./ui/config.js";
 import { DeadletterStore } from "./ui/deadletter.js";
@@ -101,6 +103,11 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   // Opt-in ops UI. null = disabled → no routes, no auth surface (today's behavior).
   const uiConfig = loadUiConfig(process.env, { defaultAllowedEmails: [cfg.gmail.account] });
   const activity = uiConfig ? new ActivityBuffer() : undefined;
+  // Durable assessment history on the state volume. Gated on the UI like the
+  // activity buffer: a headless worker writes no DB and behaves as before.
+  const assessments = uiConfig
+    ? new AssessmentStore(`${cfg.paths.state}/assessments.db`)
+    : undefined;
 
   // dryRun is a runtime value the pipeline reads each classification. With the
   // UI disabled it's exactly cfg.dryRun (no override file touched). With the UI
@@ -147,26 +154,51 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const state = new HistoryStateStore(`${cfg.paths.state}/history.json`);
   const deadletterPath = `${cfg.paths.state}/deadletter.jsonl`;
 
+  // The notifier (poller or pubsub worker) classifications carry its source;
+  // on-demand reclassify tags itself "reclassify".
+  const notifierSource: AssessmentSource =
+    cfg.notification.kind === "pubsub" ? "pubsub" : "poll";
+
   // Single classification entry point: runs the pipeline with the live model
-  // and records activity. `classify` returns the ApplyResult (the UI's
-  // reclassify/retry reuse it); `pipeline` is the void-returning form the
-  // worker/poller expect.
-  const classify = async (messageId: string): Promise<ApplyResult> => {
+  // and records activity + a durable assessment. `classify` returns the
+  // ApplyResult (the UI's reclassify/retry reuse it); `pipeline` is the
+  // void-returning form the worker/poller expect.
+  const classify = async (messageId: string, source: AssessmentSource): Promise<ApplyResult> => {
     const model = holder.get();
     const dryRun = dryRunState.get();
-    const result = await runPipeline(messageId, { gmail, model, logger, dryRun });
+    const outcome = await runPipeline(messageId, { gmail, model, logger, dryRun });
+    const at = new Date().toISOString();
     activity?.record({
       messageId,
       modelVersion: model.modelVersion,
-      proposed: [...result.proposed],
-      applied: [...result.applied],
+      proposed: [...outcome.proposed],
+      applied: [...outcome.applied],
       dryRun,
-      at: new Date().toISOString(),
+      at,
     });
-    return result;
+    // Best-effort: a store failure must never block or fail a classification.
+    if (assessments) {
+      try {
+        assessments.insert(
+          toNewAssessment({
+            messageId,
+            message: outcome.message,
+            predictions: outcome.predictions,
+            result: outcome,
+            model,
+            source,
+            dryRun,
+            assessedAt: at,
+          }),
+        );
+      } catch (err) {
+        logger.warn({ err: (err as Error).message, messageId }, "failed to record assessment");
+      }
+    }
+    return outcome;
   };
   const pipeline = async (messageId: string): Promise<void> => {
-    await classify(messageId);
+    await classify(messageId, notifierSource);
   };
 
   let stopNotifier: () => Promise<void>;
@@ -256,7 +288,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
       app,
       {
         notificationKind: cfg.notification.kind,
-        reclassify: classify,
+        reclassify: (messageId: string) => classify(messageId, "reclassify"),
         registerWatch: watchTopic ? () => registerWatch({ gmail, topicName: watchTopic }) : undefined,
       },
       guard,
@@ -317,6 +349,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     stopModelSync();
     await stopNotifier();
     await app.close();
+    assessments?.close();
   };
 }
 

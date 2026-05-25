@@ -9,13 +9,16 @@
  *   3. Predict per-label scores + applied flags via T14.
  *   4. Apply additively via T16.
  *
- * Returns the apply result so callers (CLIs, tests) can inspect what
- * happened without re-reading the log.
+ * Returns the apply result plus the fetched message and per-label predictions
+ * so callers (CLIs, tests, the assessment store) can inspect or record what
+ * happened without re-reading the log. The extra fields are additive — callers
+ * that only need the ApplyResult can ignore them.
  */
 
 import { extractFeatures } from "../features/extract.js";
 import type { GmailClient } from "../gmail/client.js";
-import { predict } from "../model/predict.js";
+import type { GmailMessage } from "../gmail/types.js";
+import { predict, type LabelPrediction } from "../model/predict.js";
 import type { Model } from "../model/types.js";
 import { applyPredictions, type ApplyResult } from "./apply.js";
 import type { Logger } from "../pubsub/worker.js";
@@ -27,17 +30,25 @@ export interface RunPipelineDeps {
   readonly dryRun?: boolean;
 }
 
+export interface PipelineOutcome extends ApplyResult {
+  /** The full message fetched for featurization — source of subject/sender/snippet. */
+  readonly message: GmailMessage;
+  /** Per-label scores + applied flags — source of the recorded assessment scores. */
+  readonly predictions: readonly LabelPrediction[];
+}
+
 export async function runPipeline(
   messageId: string,
   deps: RunPipelineDeps,
-): Promise<ApplyResult> {
+): Promise<PipelineOutcome> {
   const message = await deps.gmail.getMessage(messageId, "full");
   const features = extractFeatures(message);
   const predictions = predict(features, deps.model);
-  return applyPredictions(message, predictions, {
+  const result = await applyPredictions(message, predictions, {
     gmail: deps.gmail,
     logger: deps.logger,
     modelVersion: deps.model.modelVersion,
     dryRun: deps.dryRun,
   });
+  return { ...result, message, predictions };
 }

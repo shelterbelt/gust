@@ -7,10 +7,10 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 
 ## Phase 1 — Foundation: durable store + capture
 - [x] **T1** Assessment schema + `AssessmentStore` (insert / query+filters+paging / historyForMessage / prune) + `:memory:` tests _(deps: T0)_
-- [ ] **T2** Enriched `runPipeline` return + label/threshold resolver from `Model` + `classify()` persists (UI-gated, best-effort) _(deps: T1)_
+- [x] **T2** Enriched `runPipeline` return + label-name resolver from `Model` + `classify()` persists (UI-gated, best-effort, source per caller) _(deps: T1)_
 
 ### ✅ Checkpoint A — Foundation
-- [ ] Tests + `build`/`build:web` clean; assessments written durably on poll/pubsub/reclassify; survive restart. **Human review.**
+- [x] Tests + `build`/`build:web` clean; assessments written durably (capture+store wired; on-disk reopen/restart proven by test). **Human review** — note: live-worker write path verified by unit/integration tests, not a real Gmail run (no creds in this env).
 
 ## Phase 2 — Browse history + Dashboard fix
 - [ ] **T3** `GET /api/assessments` (filters + cursor paging) + typed client _(deps: T2)_
