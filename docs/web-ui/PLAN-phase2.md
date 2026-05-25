@@ -95,10 +95,11 @@ TDD per unit; each leaves `make verify` green and is independently mergeable.
 
 ### T7 — Operations page (web)
 - `web/src/pages/Operations.tsx` — reclassify form (message ids) showing
-  per-id results; "Register watch" button showing the new expiry; poll-mode
-  notice.
+  per-id results; "Register watch" card showing the new expiry, gated on the
+  live notification mode (`/api/health`) so it renders only in Pub/Sub mode and
+  is hidden in poll mode.
 - **Verify:** RTL — submit posts ids + renders results; watch button posts +
-  renders expiry.
+  renders expiry (pubsub); watch card hidden in poll mode.
 
 ### T8 — Wiring + navigation
 - Register the new routes in `main.ts` (deps: deadletter path/store, runPipeline

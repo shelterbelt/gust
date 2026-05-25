@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { HealthResponse } from "../api/client.js";
 import { Operations } from "./Operations.js";
 
 function renderPage(node: ReactNode) {
@@ -16,6 +17,11 @@ function mockFetch(handler: (url: string, init?: RequestInit) => Promise<Respons
     "fetch",
     vi.fn((url: string, init?: RequestInit) => handler(url, init)),
   );
+}
+
+/** A minimal health payload pinned to the given notification mode. */
+function health(kind: HealthResponse["notificationKind"]): Response {
+  return new Response(JSON.stringify({ notificationKind: kind }), { status: 200 });
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -47,8 +53,9 @@ describe("Operations — reclassify", () => {
 });
 
 describe("Operations — watch", () => {
-  it("registers the watch and shows the new expiry", async () => {
+  it("registers the watch and shows the new expiry (pubsub mode)", async () => {
     mockFetch(async (url) => {
+      if (url === "/api/health") return health("pubsub");
       if (url === "/api/watch") {
         return new Response(JSON.stringify({ historyId: "777", expiration: "1700000000000" }), {
           status: 200,
@@ -58,18 +65,34 @@ describe("Operations — watch", () => {
     });
     renderPage(<Operations />);
 
-    await userEvent.click(screen.getByRole("button", { name: /register watch/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /register watch/i }));
     expect(await screen.findByText(/777/)).toBeInTheDocument();
   });
 
-  it("surfaces a 409 in poll mode", async () => {
+  it("hides the watch card in poll mode", async () => {
     mockFetch(async (url) => {
-      if (url === "/api/watch") return new Response("conflict", { status: 409 });
+      if (url === "/api/health") return health("poll");
       return new Response("{}", { status: 200 });
     });
     renderPage(<Operations />);
 
-    await userEvent.click(screen.getByRole("button", { name: /register watch/i }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/failed|409/i);
+    // Reclassify is mode-agnostic and always renders; the watch card must not.
+    expect(await screen.findByRole("button", { name: /reclassify/i })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /register watch/i })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/gmail watch/i)).not.toBeInTheDocument();
+  });
+
+  it("surfaces a watch failure (pubsub mode)", async () => {
+    mockFetch(async (url) => {
+      if (url === "/api/health") return health("pubsub");
+      if (url === "/api/watch") return new Response("boom", { status: 500 });
+      return new Response("{}", { status: 200 });
+    });
+    renderPage(<Operations />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /register watch/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/failed|500/i);
   });
 });

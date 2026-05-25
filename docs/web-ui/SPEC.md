@@ -28,7 +28,8 @@ identically to today when the UI is disabled.
    `dryRun` state, last historyId + cursor lag, recent classification activity.
 2. **Deadletter inspect + retry** — list failed messages with their error, retry
    or discard individually/in bulk.
-3. **On-demand ops** — reclassify by message ID(s); (re)register the Gmail watch;
+3. **On-demand ops** — reclassify by message ID(s); (re)register the Gmail watch
+   (shown only in Pub/Sub mode — hidden in poll mode, where there is no watch);
    toggle `dryRun` at runtime.
 4. **Training control** — trigger a retrain (k8s Job from the `gst-trainer`
    CronJob), see recent training-run status, view the latest eval metrics.

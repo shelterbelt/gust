@@ -1,7 +1,7 @@
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
-import { reclassify, registerWatch } from "../api/client.js";
+import { fetchHealth, reclassify, registerWatch, UnauthorizedError } from "../api/client.js";
 import "./Operations.css";
 
 /** Split a free-text field into message ids on whitespace/commas. */
@@ -12,10 +12,31 @@ function parseIds(raw: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-export function Operations() {
+function defaultRedirect(): void {
+  window.location.href = "/auth/login";
+}
+
+export interface OperationsProps {
+  onUnauthorized?: () => void;
+}
+
+export function Operations({ onUnauthorized = defaultRedirect }: OperationsProps) {
   const [idsText, setIdsText] = useState("");
   const reclassifyM = useMutation({ mutationFn: reclassify });
   const watchM = useMutation({ mutationFn: registerWatch });
+
+  // The Gmail watch is Pub/Sub-only (POST /api/watch 409s in poll mode), so the
+  // card is gated on the live notification mode. We show it only once health
+  // positively reports pubsub — unknown/poll/loading keeps it hidden.
+  const { data: health, error: healthError } = useQuery({
+    queryKey: ["health"],
+    queryFn: fetchHealth,
+    retry: false,
+  });
+  useEffect(() => {
+    if (healthError instanceof UnauthorizedError) onUnauthorized();
+  }, [healthError, onUnauthorized]);
+  const isPubsub = health?.notificationKind === "pubsub";
 
   const ids = parseIds(idsText);
 
@@ -69,27 +90,27 @@ export function Operations() {
         )}
       </section>
 
-      <section className="ops-card">
-        <h2>Gmail watch</h2>
-        <p className="ops-hint">
-          Re-register the Pub/Sub watch (it expires ~weekly). Not applicable in poll mode.
-        </p>
-        <button type="button" disabled={watchM.isPending} onClick={() => watchM.mutate()}>
-          Register watch
-        </button>
+      {isPubsub && (
+        <section className="ops-card">
+          <h2>Gmail watch</h2>
+          <p className="ops-hint">Re-register the Pub/Sub watch (it expires ~weekly).</p>
+          <button type="button" disabled={watchM.isPending} onClick={() => watchM.mutate()}>
+            Register watch
+          </button>
 
-        {watchM.error && (
-          <p className="ops-msg error" role="alert">
-            Watch failed: {watchM.error.message}
-          </p>
-        )}
-        {watchM.data && (
-          <p className="ops-msg">
-            Watch registered — historyId {watchM.data.historyId}, expires{" "}
-            {formatExpiration(watchM.data.expiration)}.
-          </p>
-        )}
-      </section>
+          {watchM.error && (
+            <p className="ops-msg error" role="alert">
+              Watch failed: {watchM.error.message}
+            </p>
+          )}
+          {watchM.data && (
+            <p className="ops-msg">
+              Watch registered — historyId {watchM.data.historyId}, expires{" "}
+              {formatExpiration(watchM.data.expiration)}.
+            </p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -398,7 +398,10 @@ ECS Fargate works too — point the service at an EFS volume for
 
 The worker ships an **opt-in** browser console for monitoring and operating the
 service — health + recent activity, the deadletter queue (inspect/retry/discard),
-on-demand reclassify + watch registration, and a runtime `dryRun` toggle. It's
+on-demand reclassify + watch registration, and a runtime `dryRun` toggle. The
+console adapts to the worker's notification mode: the Gmail watch control appears
+only in Pub/Sub mode and is hidden under polling (there is no watch to register).
+It's
 embedded in the worker process (served on the same `:8080`) and adds nothing
 unless you turn it on: with `GST_UI_ENABLED` unset, the worker behaves exactly as
 described above.
