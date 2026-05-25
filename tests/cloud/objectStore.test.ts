@@ -1,3 +1,7 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -65,6 +69,27 @@ describe("downloadObject", () => {
     expect(calls.download).toEqual([
       { loc: { bucket: "gst-artifacts", object: "models/current.json" }, dest: "/tmp/current.json" },
     ]);
+  });
+
+  // Regression: the deployed worker image has no models/ dir, so the model
+  // mirror must create the destination's parent before writing.
+  it("creates the destination's parent directory before writing", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "gst-os-"));
+    const dest = join(tmp, "nested", "deep", "current.json");
+    const store: ObjectStore = {
+      async download(_loc, destPath) {
+        writeFileSync(destPath, "{}"); // would ENOENT if the parent didn't exist
+      },
+      async getGeneration() {
+        return "1";
+      },
+    };
+    try {
+      await downloadObject("s3://b/models/current.json", dest, store);
+      expect(readFileSync(dest, "utf8")).toBe("{}");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
 

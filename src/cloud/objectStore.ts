@@ -9,6 +9,9 @@
  * A non-URI value (a local filesystem path or undefined) is *not* an object
  * URI — callers treat it as a local path, preserving today's default behavior.
  */
+import { mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
+
 import { createS3Store, isS3Uri, parseS3Uri } from "./s3.js";
 
 /** A bucket + object key. */
@@ -51,12 +54,17 @@ function resolveStore(uri: string): ObjectStore {
   return cachedStore;
 }
 
-/** Download an `s3://` object to a local path. */
+/**
+ * Download an `s3://` object to a local path, creating the destination's parent
+ * directory first. (The deployed worker image has no `models/` dir, so the
+ * model mirror would otherwise ENOENT on the write.)
+ */
 export async function downloadObject(
   uri: string,
   destPath: string,
   store: ObjectStore = resolveStore(uri),
 ): Promise<void> {
+  await mkdir(dirname(destPath), { recursive: true });
   await store.download(parseObjectUri(uri), destPath);
 }
 
