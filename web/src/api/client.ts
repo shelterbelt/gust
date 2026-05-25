@@ -84,6 +84,51 @@ export function discardDeadletter(ids: string[]): Promise<{ removed: number }> {
   return apiPost("/api/deadletter/discard", { ids });
 }
 
+// --- Assessment history -----------------------------------------------------
+
+export type AssessmentSource = "poll" | "pubsub" | "reclassify";
+
+export interface AssessmentSummary {
+  id: number;
+  messageId: string;
+  threadId?: string;
+  assessedAt: string;
+  source: AssessmentSource;
+  modelVersion: number;
+  dryRun: boolean;
+  subject?: string;
+  sender?: string;
+  senderName?: string;
+  proposed: string[];
+  applied: string[];
+}
+
+export interface AssessmentQuery {
+  limit?: number;
+  before?: string;
+  q?: string;
+  label?: string;
+  source?: AssessmentSource;
+  dryRun?: boolean;
+}
+
+export interface AssessmentPage {
+  entries: AssessmentSummary[];
+  nextCursor: string | null;
+}
+
+export async function fetchAssessments(query: AssessmentQuery = {}): Promise<AssessmentPage> {
+  const params = new URLSearchParams();
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.before) params.set("before", query.before);
+  if (query.q) params.set("q", query.q);
+  if (query.label) params.set("label", query.label);
+  if (query.source) params.set("source", query.source);
+  if (query.dryRun !== undefined) params.set("dryRun", String(query.dryRun));
+  const qs = params.toString();
+  return apiGet<AssessmentPage>(`/api/assessments${qs ? `?${qs}` : ""}`);
+}
+
 // --- On-demand ops ----------------------------------------------------------
 
 export interface ReclassifyResult {

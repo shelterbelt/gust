@@ -43,6 +43,7 @@ import { makeRequireSession, registerAuth } from "./ui/auth.js";
 import { loadUiConfig } from "./ui/config.js";
 import { DeadletterStore } from "./ui/deadletter.js";
 import { DryRunState, OverridesStore } from "./ui/overrides.js";
+import { registerAssessmentsRoutes } from "./ui/routes/assessments.js";
 import { registerDeadletterRoutes } from "./ui/routes/deadletter.js";
 import { registerHealthRoutes } from "./ui/routes/health.js";
 import { registerOpsRoutes } from "./ui/routes/ops.js";
@@ -278,6 +279,12 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
       },
       guard,
     );
+
+    // Assessment history is gated on the same uiConfig as `assessments`, so the
+    // store is defined here; the guard keeps the type honest.
+    if (assessments) {
+      registerAssessmentsRoutes(app, { store: assessments }, guard);
+    }
 
     // Capture the topic name where the union is narrowed (lost inside a closure).
     const watchTopic =

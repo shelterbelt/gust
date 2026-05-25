@@ -13,7 +13,7 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 - [x] Tests + `build`/`build:web` clean; assessments written durably (capture+store wired; on-disk reopen/restart proven by test). **Human review** — note: live-worker write path verified by unit/integration tests, not a real Gmail run (no creds in this env).
 
 ## Phase 2 — Browse history + Dashboard fix
-- [ ] **T3** `GET /api/assessments` (filters + cursor paging) + typed client _(deps: T2)_
+- [x] **T3** `GET /api/assessments` (filters + cursor paging) + typed client _(deps: T2)_
 - [ ] **T4** Reviewed Mail tab — History view (search/filter/table/infinite scroll) + nav _(deps: T3)_
 - [ ] **T5** Dashboard "Recent activity" → `/api/assessments?limit=50` _(deps: T3)_
 
