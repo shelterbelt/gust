@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { HealthResponse } from "../api/client.js";
+import type { AssessmentPage, HealthResponse } from "../api/client.js";
 import { Dashboard } from "./Dashboard.js";
 
 const HEALTH: HealthResponse = {
@@ -14,17 +14,33 @@ const HEALTH: HealthResponse = {
   lastProcessedAt: "2026-05-22T00:00:00.000Z",
   notificationKind: "pubsub",
   dryRun: true,
-  recentActivity: [
+  recentActivity: [],
+};
+
+const ACTIVITY: AssessmentPage = {
+  entries: [
     {
+      id: 1,
       messageId: "m1",
+      assessedAt: "2026-05-22T00:01:00.000Z",
+      source: "poll",
       modelVersion: 7,
+      dryRun: true,
+      subject: "Weekly digest",
+      sender: "news@corp.com",
+      senderName: "Corp News",
       proposed: ["Label_Work"],
       applied: [],
-      dryRun: true,
-      at: "2026-05-22T00:01:00.000Z",
     },
   ],
+  nextCursor: null,
 };
+
+/** Serve health + an empty assessment page; override per test as needed. */
+function route(url: string, health: HealthResponse = HEALTH, activity: AssessmentPage = ACTIVITY): Response {
+  if (url.startsWith("/api/assessments")) return new Response(JSON.stringify(activity), { status: 200 });
+  return new Response(JSON.stringify(health), { status: 200 });
+}
 
 function renderDashboard(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -46,14 +62,15 @@ describe("Dashboard", () => {
     expect(screen.getByText(/loading/i)).toBeInTheDocument();
   });
 
-  it("renders health data once loaded", async () => {
-    mockFetch(async () => new Response(JSON.stringify(HEALTH), { status: 200 }));
+  it("renders health stats and recent activity from the assessment store", async () => {
+    mockFetch(async (url) => route(url));
     renderDashboard(<Dashboard />);
 
     expect(await screen.findByText("7")).toBeInTheDocument(); // model version
     expect(screen.getByText(/pubsub/i)).toBeInTheDocument();
     expect(screen.getByText("Dry run")).toBeInTheDocument(); // Mode card (exact, not "(dry run)")
-    expect(screen.getByText("m1")).toBeInTheDocument(); // activity row
+    expect(await screen.findByText("Weekly digest")).toBeInTheDocument(); // activity subject
+    expect(screen.getByText("Corp News")).toBeInTheDocument(); // activity sender
     expect(screen.getByText("Label_Work")).toBeInTheDocument();
   });
 
@@ -79,7 +96,7 @@ describe("Dashboard dryRun toggle", () => {
         captured.body = JSON.parse(String(init?.body));
         return new Response(JSON.stringify({ dryRun: !dryRun }), { status: 200 });
       }
-      return new Response(JSON.stringify({ ...HEALTH, dryRun }), { status: 200 });
+      return route(url, { ...HEALTH, dryRun });
     });
   }
 

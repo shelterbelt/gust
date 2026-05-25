@@ -15,10 +15,10 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 ## Phase 2 — Browse history + Dashboard fix
 - [x] **T3** `GET /api/assessments` (filters + cursor paging) + typed client _(deps: T2)_
 - [x] **T4** Reviewed Mail tab — History view (search/filter/table + cursor "Load more") + nav _(deps: T3)_ — note: label filter deferred (needs label-name list; API/store already support it)
-- [ ] **T5** Dashboard "Recent activity" → `/api/assessments?limit=50` _(deps: T3)_
+- [x] **T5** Dashboard "Recent activity" → `/api/assessments?limit=50` (own query; now shows sender/subject) _(deps: T3)_
 
 ### ✅ Checkpoint B — Browse + Dashboard
-- [ ] Operator can search/browse history; Dashboard activity durable across restarts. Tests/builds clean. **Human review.**
+- [x] Operator can search/browse history; Dashboard activity reads the durable store (survives restarts). Tests/builds clean. **Human review.**
 
 ## Phase 3 — Detail view
 - [ ] **T6** `GET /api/assessments/:messageId` + detail drawer (score bars + threshold line + Re-assess) _(deps: T4)_

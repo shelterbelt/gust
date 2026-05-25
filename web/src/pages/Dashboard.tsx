@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { fetchHealth, setDryRun, UnauthorizedError } from "../api/client.js";
+import { fetchAssessments, fetchHealth, setDryRun, UnauthorizedError } from "../api/client.js";
 import "./Dashboard.css";
 
 const POLL_INTERVAL_MS = 5000;
@@ -27,10 +27,20 @@ export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) 
     mutationFn: setDryRun,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["health"] }),
   });
+  // Recent activity now reads the durable assessment store (survives restarts),
+  // not the in-memory health snapshot.
+  const activityQ = useQuery({
+    queryKey: ["assessments", { limit: 50 }],
+    queryFn: () => fetchAssessments({ limit: 50 }),
+    refetchInterval: POLL_INTERVAL_MS,
+    retry: false,
+  });
 
   useEffect(() => {
-    if (error instanceof UnauthorizedError) onUnauthorized();
-  }, [error, onUnauthorized]);
+    if (error instanceof UnauthorizedError || activityQ.error instanceof UnauthorizedError) {
+      onUnauthorized();
+    }
+  }, [error, activityQ.error, onUnauthorized]);
 
   if (error instanceof UnauthorizedError) {
     return <p className="dash-msg">Redirecting to sign in…</p>;
@@ -45,6 +55,8 @@ export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) 
   if (isPending) {
     return <p className="dash-msg">Loading…</p>;
   }
+
+  const activity = activityQ.data?.entries ?? [];
 
   return (
     <div className="dash">
@@ -70,23 +82,29 @@ export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) 
 
       <section className="dash-activity">
         <h2>Recent activity</h2>
-        {data.recentActivity.length === 0 ? (
+        {activityQ.error && !(activityQ.error instanceof UnauthorizedError) ? (
+          <p className="dash-msg dash-error" role="alert">
+            Failed to load recent activity: {activityQ.error.message}
+          </p>
+        ) : activity.length === 0 ? (
           <p className="dash-msg">No classifications yet.</p>
         ) : (
           <table>
             <thead>
               <tr>
                 <th>Time</th>
-                <th>Message</th>
+                <th>From</th>
+                <th>Subject</th>
                 <th>Proposed</th>
                 <th>Applied</th>
               </tr>
             </thead>
             <tbody>
-              {data.recentActivity.map((a) => (
-                <tr key={`${a.messageId}-${a.at}`}>
-                  <td>{formatTime(a.at)}</td>
-                  <td>{a.messageId}</td>
+              {activity.map((a) => (
+                <tr key={a.id}>
+                  <td>{formatTime(a.assessedAt)}</td>
+                  <td>{a.senderName ?? a.sender ?? "—"}</td>
+                  <td>{a.subject ?? a.messageId}</td>
                   <td>{a.proposed.join(", ") || "—"}</td>
                   <td>{a.applied.join(", ") || (a.dryRun ? "(dry run)" : "—")}</td>
                 </tr>
