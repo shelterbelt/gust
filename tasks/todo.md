@@ -3,7 +3,7 @@
 Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 
 ## Phase 0 — De-risk
-- [ ] **T0** Add `better-sqlite3`; verify the prebuilt binary opens a DB in the worker image _(deps: none)_
+- [x] **T0** Add `better-sqlite3@12.10.0`; verified prebuilt binary opens a DB locally (Node 25) + in the worker image (Node 22/amd64, no Dockerfile change) _(deps: none)_
 
 ## Phase 1 — Foundation: durable store + capture
 - [ ] **T1** Assessment schema + `AssessmentStore` (insert / query+filters+paging / historyForMessage / prune) + `:memory:` tests _(deps: T0)_
