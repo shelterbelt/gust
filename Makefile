@@ -32,7 +32,8 @@ help:
 	@echo "  eval       print micro/macro F1 + top/bottom 10 labels"
 	@echo ""
 	@echo "Docker:"
-	@echo "  docker-build   build gmail-smart-tagging:latest"
+	@echo "  docker-build        build gmail-smart-tagging:latest (local dev)"
+	@echo "  docker-push-worker  build worker for amd64 + push to GHCR (deploy)"
 	@echo "  docker-up      start the long-running worker (detached)"
 	@echo "  docker-down    stop + remove the worker container"
 	@echo "  docker-logs    tail container logs"
@@ -107,7 +108,13 @@ clean:
 
 # ---- Docker -------------------------------------------------------------
 
-.PHONY: docker-build docker-build-worker docker-build-trainer docker-up docker-down docker-logs docker-verify docker-train docker-shell
+.PHONY: docker-build docker-build-worker docker-build-trainer docker-push-worker docker-up docker-down docker-logs docker-verify docker-train docker-shell
+
+# GHCR coordinates for the deployed worker image. Override on the command line:
+#   make docker-push-worker GHCR_OWNER=you TAG=v1
+GHCR_OWNER ?= shelterbelt
+TAG ?= latest
+WORKER_IMAGE := ghcr.io/$(GHCR_OWNER)/gmail-smart-tagging-worker:$(TAG)
 
 # Combined all-in-one image — local dev + `make docker-verify`/`docker-train`.
 docker-build:
@@ -123,6 +130,16 @@ docker-build-worker:
 
 docker-build-trainer:
 	docker build -f Dockerfile.trainer -t gmail-smart-tagging-trainer:latest .
+
+# Build the worker image for linux/amd64 and push it to GHCR in one step.
+# buildx guarantees the registry receives an amd64 image even from an arm64
+# build host (Apple Silicon) — a plain `docker build` + `docker push` can
+# otherwise upload the host's native arch, which Suga rejects. Requires a prior
+# `docker login ghcr.io`. Override GHCR_OWNER / TAG as needed.
+docker-push-worker:
+	docker buildx build --platform linux/amd64 -f Dockerfile.worker \
+		-t $(WORKER_IMAGE) --push .
+	@echo "Pushed $(WORKER_IMAGE) — verify: docker buildx imagetools inspect $(WORKER_IMAGE)"
 
 docker-up:
 	docker compose up -d
