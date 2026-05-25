@@ -1,5 +1,4 @@
 {
-  "Comment": "Trainer (EKS CronJob, via IRSA) — write model + eval artifacts. Replace BUCKET. Attach to the IAM role referenced by the gst-trainer ServiceAccount's eks.amazonaws.com/role-arn annotation.",
   "Version": "2012-10-17",
   "Statement": [
     {
