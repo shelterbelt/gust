@@ -1,3 +1,44 @@
+.rm-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0.75rem 0 0;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+}
+
+.rm-tabs button {
+  padding: 0.45rem 0.9rem;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--muted, #6b7280);
+  border-bottom: 2px solid transparent;
+  font: inherit;
+}
+
+.rm-tabs button.active {
+  color: var(--accent, #4f46e5);
+  border-bottom-color: var(--accent, #4f46e5);
+}
+
+.rm-row-actions {
+  display: flex;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.rm-row-actions button:not(.rm-link) {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.rm-row-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .rm-filters {
   display: flex;
   flex-wrap: wrap;

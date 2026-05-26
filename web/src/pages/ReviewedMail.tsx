@@ -5,6 +5,7 @@ import {
   fetchAssessment,
   fetchAssessments,
   reclassify,
+  searchMessages,
   UnauthorizedError,
   type AssessmentDetail,
   type AssessmentQuery,
@@ -24,17 +25,64 @@ export interface ReviewedMailProps {
   onUnauthorized?: () => void;
 }
 
+type View = "history" | "gmail";
+
 /**
- * History of every email the system has assessed, backed by the durable store
- * (`/api/assessments`). Searchable by subject/sender with source + mode
- * filters; pages forward via the cursor. (The Find-in-Gmail picker lands in T8.)
+ * Every email the system has assessed. Two sub-views share a detail drawer:
+ *   - History    — search the durable store (`/api/assessments`).
+ *   - Find in Gmail — live Gmail search (`/api/messages/search`) to assess any
+ *                     message on demand (via the existing reclassify endpoint).
  */
 export function ReviewedMail({ onUnauthorized = defaultRedirect }: ReviewedMailProps) {
+  const [view, setView] = useState<View>("history");
+  const [selected, setSelected] = useState<string | null>(null);
+
+  return (
+    <section className="rm">
+      <h2>Reviewed mail</h2>
+
+      <div className="rm-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "history"}
+          className={view === "history" ? "active" : undefined}
+          onClick={() => setView("history")}
+        >
+          History
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "gmail"}
+          className={view === "gmail" ? "active" : undefined}
+          onClick={() => setView("gmail")}
+        >
+          Find in Gmail
+        </button>
+      </div>
+
+      {view === "history" ? (
+        <HistoryView onUnauthorized={onUnauthorized} onSelect={setSelected} />
+      ) : (
+        <FindInGmail onUnauthorized={onUnauthorized} onSelect={setSelected} />
+      )}
+
+      {selected && <DetailDrawer messageId={selected} onClose={() => setSelected(null)} />}
+    </section>
+  );
+}
+
+interface SubViewProps {
+  onUnauthorized: () => void;
+  onSelect: (messageId: string) => void;
+}
+
+function HistoryView({ onUnauthorized, onSelect }: SubViewProps) {
   const [qInput, setQInput] = useState("");
   const [source, setSource] = useState<AssessmentSource | "">("");
   const [mode, setMode] = useState<"" | "dry" | "live">("");
   const [query, setQuery] = useState<AssessmentQuery>({});
-  const [selected, setSelected] = useState<string | null>(null);
 
   const { data, error, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery({
@@ -59,14 +107,10 @@ export function ReviewedMail({ onUnauthorized = defaultRedirect }: ReviewedMailP
     });
   }
 
-  if (error instanceof UnauthorizedError) return <p className="msg">Redirecting to sign in…</p>;
-
   const entries: AssessmentSummary[] = data?.pages.flatMap((p) => p.entries) ?? [];
 
   return (
-    <section className="rm">
-      <h2>Reviewed mail</h2>
-
+    <>
       <form className="rm-filters" onSubmit={applyFilters}>
         <input
           type="search"
@@ -97,7 +141,7 @@ export function ReviewedMail({ onUnauthorized = defaultRedirect }: ReviewedMailP
         <button type="submit">Search</button>
       </form>
 
-      {error && (
+      {error && !(error instanceof UnauthorizedError) && (
         <p className="msg error" role="alert">
           Failed to load assessments: {error.message}
         </p>
@@ -124,7 +168,7 @@ export function ReviewedMail({ onUnauthorized = defaultRedirect }: ReviewedMailP
             </thead>
             <tbody>
               {entries.map((e) => (
-                <Row key={e.id} entry={e} onSelect={() => setSelected(e.messageId)} />
+                <Row key={e.id} entry={e} onSelect={() => onSelect(e.messageId)} />
               ))}
             </tbody>
           </table>
@@ -141,9 +185,7 @@ export function ReviewedMail({ onUnauthorized = defaultRedirect }: ReviewedMailP
           )}
         </>
       )}
-
-      {selected && <DetailDrawer messageId={selected} onClose={() => setSelected(null)} />}
-    </section>
+    </>
   );
 }
 
@@ -171,6 +213,116 @@ function Row({ entry, onSelect }: { entry: AssessmentSummary; onSelect: () => vo
         </button>
       </td>
     </tr>
+  );
+}
+
+function FindInGmail({ onUnauthorized, onSelect }: SubViewProps) {
+  const qc = useQueryClient();
+  const [input, setInput] = useState("");
+  const [submitted, setSubmitted] = useState("");
+
+  const { data, error, isFetching } = useQuery({
+    queryKey: ["messages-search", submitted],
+    queryFn: () => searchMessages(submitted),
+    enabled: submitted !== "",
+    retry: false,
+  });
+
+  const assess = useMutation({
+    mutationFn: (messageId: string) => reclassify([messageId]),
+    onSuccess: (_result, messageId) => {
+      void qc.invalidateQueries({ queryKey: ["messages-search"] });
+      void qc.invalidateQueries({ queryKey: ["assessments"] });
+      onSelect(messageId);
+    },
+  });
+
+  useEffect(() => {
+    if (error instanceof UnauthorizedError) onUnauthorized();
+  }, [error, onUnauthorized]);
+
+  const results = data ?? [];
+
+  return (
+    <>
+      <form
+        className="rm-filters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSubmitted(input.trim());
+        }}
+      >
+        <input
+          type="search"
+          aria-label="Gmail search query"
+          placeholder="Gmail search, e.g. from:acme newer_than:7d"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+        />
+        <button type="submit">Search</button>
+      </form>
+
+      {error && !(error instanceof UnauthorizedError) && (
+        <p className="msg error" role="alert">
+          Search failed: {error.message}
+        </p>
+      )}
+      {assess.error && (
+        <p className="msg error" role="alert">
+          Assess failed: {assess.error.message}
+        </p>
+      )}
+      {submitted !== "" && !isFetching && results.length === 0 && (
+        <p className="msg">No messages match.</p>
+      )}
+
+      {results.length > 0 && (
+        <table className="rm-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Sender</th>
+              <th>Subject</th>
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {results.map((r) => {
+              const pending = assess.isPending && assess.variables === r.messageId;
+              return (
+                <tr key={r.messageId}>
+                  <td>{r.date ? formatEpoch(r.date) : "—"}</td>
+                  <td>{r.sender ?? "—"}</td>
+                  <td>{r.subject ?? "—"}</td>
+                  <td>
+                    {r.assessed ? (
+                      <span className="rm-badge rm-live">assessed ✓</span>
+                    ) : (
+                      <span className="rm-muted">—</span>
+                    )}
+                  </td>
+                  <td className="rm-row-actions">
+                    {r.assessed && (
+                      <button
+                        type="button"
+                        className="rm-link"
+                        onClick={() => onSelect(r.messageId)}
+                      >
+                        View
+                      </button>
+                    )}
+                    <button type="button" disabled={pending} onClick={() => assess.mutate(r.messageId)}>
+                      {pending ? "Assessing…" : "Assess"}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }
 
@@ -272,10 +424,6 @@ function ScoreBar({ score }: { score: LabelScore }) {
   );
 }
 
-function clampPct(n: number): number {
-  return Math.max(0, Math.min(1, n)) * 100;
-}
-
 function Chips({ ids, dryRun }: { ids: string[]; dryRun?: boolean }) {
   if (ids.length === 0) return <span className="rm-muted">{dryRun ? "(dry run)" : "—"}</span>;
   return (
@@ -289,7 +437,18 @@ function Chips({ ids, dryRun }: { ids: string[]; dryRun?: boolean }) {
   );
 }
 
+function clampPct(n: number): number {
+  return Math.max(0, Math.min(1, n)) * 100;
+}
+
 function formatTime(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+}
+
+function formatEpoch(ms: string): string {
+  const n = Number(ms);
+  if (!Number.isFinite(n)) return ms;
+  const d = new Date(n);
+  return Number.isNaN(d.getTime()) ? ms : d.toLocaleString();
 }

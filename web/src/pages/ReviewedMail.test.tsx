@@ -4,8 +4,25 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AssessmentDetail, AssessmentPage, AssessmentSummary } from "../api/client.js";
+import type {
+  AssessmentDetail,
+  AssessmentPage,
+  AssessmentSummary,
+  PickerResult,
+} from "../api/client.js";
 import { ReviewedMail } from "./ReviewedMail.js";
+
+function picker(overrides: Partial<PickerResult> = {}): PickerResult {
+  return {
+    messageId: "g1",
+    threadId: "tg1",
+    subject: "Found mail",
+    sender: "Someone <s@x.com>",
+    date: "1716638400000",
+    assessed: false,
+    ...overrides,
+  };
+}
 
 function detail(overrides: Partial<AssessmentDetail> = {}): AssessmentDetail {
   return {
@@ -177,5 +194,51 @@ describe("ReviewedMail — history", () => {
 
     const row = (await screen.findByText("Quarterly numbers")).closest("tr")!;
     expect(within(row).getAllByText("Label_A")).toHaveLength(2); // proposed + applied cells
+  });
+});
+
+describe("ReviewedMail — find in Gmail", () => {
+  it("searches Gmail and flags already-assessed results", async () => {
+    mockFetch(async (url) => {
+      if (url.includes("/api/messages/search")) {
+        return json({
+          results: [picker(), picker({ messageId: "g2", subject: "Already done", assessed: true })],
+        });
+      }
+      return ok({ entries: [], nextCursor: null }); // history's initial load
+    });
+    renderPage(<ReviewedMail />);
+
+    await userEvent.click(screen.getByRole("tab", { name: /find in gmail/i }));
+    await userEvent.type(screen.getByLabelText(/gmail search query/i), "from:acme");
+    await userEvent.click(screen.getByRole("button", { name: /^search$/i }));
+
+    expect(await screen.findByText("Found mail")).toBeInTheDocument();
+    expect(screen.getByText("Already done")).toBeInTheDocument();
+    expect(screen.getByText("assessed ✓")).toBeInTheDocument();
+  });
+
+  it("assesses a picked message and opens the detail drawer", async () => {
+    let reclassifyCalls = 0;
+    mockFetch(async (url) => {
+      if (url.includes("/api/messages/search")) return json({ results: [picker()] });
+      if (url.includes("/api/reclassify")) {
+        reclassifyCalls += 1;
+        return json({ results: [{ messageId: "g1", status: "ok", proposed: [], applied: [] }] });
+      }
+      if (isDetailUrl(url)) return json({ events: [detail({ messageId: "g1" })] });
+      return ok({ entries: [], nextCursor: null });
+    });
+    renderPage(<ReviewedMail />);
+
+    await userEvent.click(screen.getByRole("tab", { name: /find in gmail/i }));
+    await userEvent.type(screen.getByLabelText(/gmail search query/i), "from:acme");
+    await userEvent.click(screen.getByRole("button", { name: /^search$/i }));
+    await screen.findByText("Found mail");
+
+    await userEvent.click(screen.getByRole("button", { name: /^assess$/i }));
+
+    await waitFor(() => expect(reclassifyCalls).toBe(1));
+    expect(await screen.findByRole("dialog", { name: /assessment detail/i })).toBeInTheDocument();
   });
 });

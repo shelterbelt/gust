@@ -28,10 +28,10 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 
 ## Phase 4 — Search-backed Gmail picker
 - [x] **T7** `gmail.searchMessages` + `GET /api/messages/search` (bounded metadata fetch + `assessed` flag via store.hasMessage) + tests _(deps: T2)_
-- [ ] **T8** Reviewed Mail — Find-in-Gmail view + Assess (reuse `/api/reclassify`) → detail drawer _(deps: T6, T7)_
+- [x] **T8** Reviewed Mail — Find-in-Gmail view + Assess (reuse `/api/reclassify`) → detail drawer; History/Gmail tabbed shell _(deps: T6, T7)_
 
 ### ✅ Checkpoint C2 — Picker
-- [ ] Search Gmail → assess on demand → persisted. End-to-end works. **Human review.**
+- [x] Search Gmail → assess on demand → persisted → detail drawer. End-to-end works. Tests/builds clean. **Human review.**
 
 ## Phase 5 — Retention + cleanup
 - [ ] **T9** Retention wiring — `GST_ASSESSMENT_RETENTION_DAYS` (default 90) + boot prune + daily timer _(deps: T2)_
