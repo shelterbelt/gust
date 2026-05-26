@@ -17,6 +17,8 @@ import type { AssessmentStore } from "../assessments/store.js";
 
 const DEFAULT_RESULTS = 20;
 const MAX_RESULTS = 50;
+/** How many metadata fetches to run at once — bounds the Gmail API burst. */
+const FETCH_CONCURRENCY = 8;
 
 export interface MessagesDeps {
   readonly gmail: Pick<GmailClient, "searchMessages" | "getMessage">;
@@ -52,8 +54,13 @@ export function registerMessagesRoutes(
       const max = clamp(Number.isFinite(requested) ? requested : DEFAULT_RESULTS, 1, MAX_RESULTS);
 
       const refs = await deps.gmail.searchMessages(q, max);
-      const results = await Promise.all(
-        refs.map(async (ref): Promise<PickerResult> => {
+
+      // Fetch metadata in bounded batches so a large result set doesn't burst
+      // the Gmail per-user rate limit. A failed metadata fetch still yields a
+      // result (id/threadId/assessed) so the operator can assess the message.
+      const toResult = async (ref: { id: string; threadId: string }): Promise<PickerResult> => {
+        const assessed = deps.store.hasMessage(ref.id);
+        try {
           const msg = await deps.gmail.getMessage(ref.id, "metadata");
           const headers = msg.payload?.headers;
           return {
@@ -62,10 +69,18 @@ export function registerMessagesRoutes(
             subject: getHeader(headers, "Subject"),
             sender: getHeader(headers, "From"),
             date: msg.internalDate,
-            assessed: deps.store.hasMessage(ref.id),
+            assessed,
           };
-        }),
-      );
+        } catch {
+          return { messageId: ref.id, threadId: ref.threadId, assessed };
+        }
+      };
+
+      const results: PickerResult[] = [];
+      for (let i = 0; i < refs.length; i += FETCH_CONCURRENCY) {
+        const batch = refs.slice(i, i + FETCH_CONCURRENCY);
+        results.push(...(await Promise.all(batch.map(toResult))));
+      }
       return { results };
     },
   );

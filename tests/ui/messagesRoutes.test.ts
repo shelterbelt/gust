@@ -127,6 +127,37 @@ describe("GET /api/messages/search", () => {
     await app.close();
   });
 
+  it("still returns a result when one metadata fetch fails", async () => {
+    const deps: MessagesDeps = {
+      gmail: {
+        searchMessages: async () => [
+          { id: "ok", threadId: "t-ok" },
+          { id: "bad", threadId: "t-bad" },
+        ],
+        getMessage: async (id: string) => {
+          if (id === "bad") throw new Error("gmail 500");
+          return metaMessage(id);
+        },
+      },
+      store: { hasMessage: () => false },
+    };
+    const app = await buildApp(deps);
+    const cookie = await authedCookie(app);
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/messages/search?q=x",
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const { results } = res.json() as { results: { messageId: string; subject?: string }[] };
+    expect(results.map((r) => r.messageId)).toEqual(["ok", "bad"]);
+    // The failed one still surfaces (assessable), just without metadata.
+    expect(results.find((r) => r.messageId === "bad")?.subject).toBeUndefined();
+    expect(results.find((r) => r.messageId === "ok")?.subject).toBe("Subject ok");
+    await app.close();
+  });
+
   it("short-circuits a blank query without hitting Gmail", async () => {
     const { deps, searchCalls } = buildDeps();
     const app = await buildApp(deps);

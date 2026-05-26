@@ -91,6 +91,8 @@ export interface QueryResult {
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
+/** Cap on events returned for a single message's detail view. */
+const MAX_HISTORY_EVENTS = 200;
 
 /** Raw row shape as stored (snake_case, JSON/int columns). */
 interface Row {
@@ -269,13 +271,13 @@ export class AssessmentStore {
     );
   }
 
-  /** All assessment events for one message, newest-first, with full detail. */
+  /** The most recent assessment events for one message, newest-first, with full detail. */
   historyForMessage(messageId: string): AssessmentDetail[] {
     const rows = this.db
       .prepare(
-        "SELECT * FROM assessments WHERE message_id = ? ORDER BY assessed_at DESC, id DESC",
+        "SELECT * FROM assessments WHERE message_id = ? ORDER BY assessed_at DESC, id DESC LIMIT ?",
       )
-      .all(messageId) as Row[];
+      .all(messageId, MAX_HISTORY_EVENTS) as Row[];
     return rows.map(toDetail);
   }
 
