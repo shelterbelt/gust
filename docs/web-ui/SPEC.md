@@ -26,6 +26,10 @@ identically to today when the UI is disabled.
 ### Scope (confirmed with operator)
 1. **Monitoring dashboard** — worker up/down, model version, notification mode,
    `dryRun` state, last historyId + cursor lag, recent classification activity.
+   > Recent activity is now served by the durable assessment store
+   > (`/api/assessments`), not the in-memory buffer — it survives restarts. The
+   > full searchable history + Gmail picker live on the **Reviewed Mail** tab.
+   > See [`docs/assessment-history/SPEC.md`](../assessment-history/SPEC.md).
 2. **Deadletter inspect + retry** — list failed messages with their error, retry
    or discard individually/in bulk.
 3. **On-demand ops** — reclassify by message ID(s); (re)register the Gmail watch
@@ -82,7 +86,8 @@ src/ui/
     deadletter.ts   → GET list, POST /retry, POST /discard
     ops.ts          → POST /reclassify, POST /watch, GET/PUT /settings/dry-run
     train.ts        → POST /train, GET /train/status, GET /train/eval   (Phase 4)
-  activity.ts       → in-memory ring buffer of recent classifications
+  activity.ts       → REMOVED — superseded by the durable assessment store
+                      (assessments/store.ts); see docs/assessment-history/
   overrides.ts      → runtime dryRun override, persisted to <state>/overrides.json
 src/server.ts       → unchanged /healthz; UI mounted separately from main.ts
 

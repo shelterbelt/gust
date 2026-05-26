@@ -1,15 +1,6 @@
 // Typed client for the worker's /api surface. Mirrors the backend response
-// shapes (src/ui/routes/*, src/ui/activity.ts) — kept in sync by hand since
-// the two sides share no build.
-
-export interface ActivityEntry {
-  messageId: string;
-  modelVersion: number;
-  proposed: string[];
-  applied: string[];
-  dryRun: boolean;
-  at: string;
-}
+// shapes (src/ui/routes/*) — kept in sync by hand since the two sides share no
+// build.
 
 export interface HealthResponse {
   ok: boolean;
@@ -18,7 +9,6 @@ export interface HealthResponse {
   lastProcessedAt: string | null;
   notificationKind: "pubsub" | "poll";
   dryRun: boolean;
-  recentActivity: ActivityEntry[];
 }
 
 /** Thrown on a 401 so callers can redirect to sign-in rather than show an error. */

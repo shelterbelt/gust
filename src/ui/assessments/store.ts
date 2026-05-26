@@ -1,8 +1,8 @@
 /**
  * Durable store of classification assessments, backed by SQLite on the state
- * volume (`<state>/assessments.db`). Replaces the ephemeral in-memory
- * ActivityBuffer: `main.ts`'s `classify()` inserts one row per processed
- * message, and the `/api/assessments` routes read it back.
+ * volume (`<state>/assessments.db`). `main.ts`'s `classify()` inserts one row
+ * per processed message, and the `/api/assessments` routes read it back —
+ * surviving restarts, unlike the in-memory buffer it replaced.
  *
  * Synchronous by design — better-sqlite3 calls are sub-millisecond and the
  * worker is single-replica/single-writer, so there is no concurrent writer to

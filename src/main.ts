@@ -36,7 +36,6 @@ import {
 } from "./pubsub/worker.js";
 import { buildHealthApp, StandardHealthProvider } from "./server.js";
 import { mountUi } from "./ui/app.js";
-import { ActivityBuffer } from "./ui/activity.js";
 import { toNewAssessment } from "./ui/assessments/capture.js";
 import { cutoffIso, resolveRetentionDays } from "./ui/assessments/retention.js";
 import { AssessmentStore, type AssessmentSource } from "./ui/assessments/store.js";
@@ -105,9 +104,8 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
 
   // Opt-in ops UI. null = disabled → no routes, no auth surface (today's behavior).
   const uiConfig = loadUiConfig(process.env, { defaultAllowedEmails: [cfg.gmail.account] });
-  const activity = uiConfig ? new ActivityBuffer() : undefined;
-  // Durable assessment history on the state volume. Gated on the UI like the
-  // activity buffer: a headless worker writes no DB and behaves as before.
+  // Durable assessment history on the state volume. Gated on the UI: a headless
+  // worker writes no DB and behaves exactly as before.
   const assessments = uiConfig
     ? new AssessmentStore(`${cfg.paths.state}/assessments.db`)
     : undefined;
@@ -186,22 +184,14 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     cfg.notification.kind === "pubsub" ? "pubsub" : "poll";
 
   // Single classification entry point: runs the pipeline with the live model
-  // and records activity + a durable assessment. `classify` returns the
-  // ApplyResult (the UI's reclassify/retry reuse it); `pipeline` is the
-  // void-returning form the worker/poller expect.
+  // and records a durable assessment. `classify` returns the ApplyResult (the
+  // UI's reclassify/retry reuse it); `pipeline` is the void-returning form the
+  // worker/poller expect.
   const classify = async (messageId: string, source: AssessmentSource): Promise<ApplyResult> => {
     const model = holder.get();
     const dryRun = dryRunState.get();
     const outcome = await runPipeline(messageId, { gmail, model, logger, dryRun });
     const at = new Date().toISOString();
-    activity?.record({
-      messageId,
-      modelVersion: model.modelVersion,
-      proposed: [...outcome.proposed],
-      applied: [...outcome.applied],
-      dryRun,
-      at,
-    });
     // Best-effort: a store failure must never block or fail a classification.
     if (assessments) {
       try {
@@ -263,7 +253,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
 
   // When enabled, the ops UI shares the worker's Fastify app: guarded /api +
   // /auth routes, then the SPA + client-side-routing fallback last.
-  if (uiConfig && activity) {
+  if (uiConfig) {
     await registerAuth(app, uiConfig);
     const guard = makeRequireSession(uiConfig);
 
@@ -273,7 +263,6 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
         snapshot: () => provider.snapshot(),
         notificationKind: cfg.notification.kind,
         dryRun: () => dryRunState.get(),
-        activity,
       },
       guard,
     );

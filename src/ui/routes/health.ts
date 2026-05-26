@@ -2,14 +2,14 @@
  * GET /api/health — the dashboard's data source.
  *
  * Extends the worker's existing `HealthSnapshot` (model version, cursor lag)
- * with UI-relevant runtime facts (notification mode, dryRun) and the recent
- * classification activity. Guarded by the session preHandler passed in, so the
- * route module stays decoupled from the auth config.
+ * with UI-relevant runtime facts (notification mode, dryRun). Recent
+ * classification activity is served separately by `/api/assessments` (durable,
+ * survives restarts). Guarded by the session preHandler passed in, so the route
+ * module stays decoupled from the auth config.
  */
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 
 import type { HealthSnapshot } from "../../server.js";
-import type { ActivityBuffer } from "../activity.js";
 
 export interface UiHealthDeps {
   /** Reuses the worker's HealthProvider.snapshot. */
@@ -17,11 +17,7 @@ export interface UiHealthDeps {
   readonly notificationKind: "pubsub" | "poll";
   /** Read per request so the dashboard reflects a runtime dryRun toggle. */
   readonly dryRun: () => boolean;
-  readonly activity: Pick<ActivityBuffer, "recent">;
 }
-
-/** Number of recent activity entries returned to the dashboard. */
-const RECENT_ACTIVITY_LIMIT = 50;
 
 export function registerHealthRoutes(
   app: FastifyInstance,
@@ -34,7 +30,6 @@ export function registerHealthRoutes(
       ...snapshot,
       notificationKind: deps.notificationKind,
       dryRun: deps.dryRun(),
-      recentActivity: deps.activity.recent(RECENT_ACTIVITY_LIMIT),
     };
   });
 }

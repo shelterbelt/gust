@@ -14,7 +14,6 @@ const HEALTH: HealthResponse = {
   lastProcessedAt: "2026-05-22T00:00:00.000Z",
   notificationKind: "pubsub",
   dryRun: true,
-  recentActivity: [],
 };
 
 const ACTIVITY: AssessmentPage = {

@@ -35,10 +35,10 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 
 ## Phase 5 — Retention + cleanup
 - [x] **T9** Retention wiring — `GST_ASSESSMENT_RETENTION_DAYS` (default 90; negative disables) + boot prune + daily timer _(deps: T2)_
-- [ ] **T10** Remove `ActivityBuffer`; drop `recentActivity` from `/api/health`; update docs + flip spec status _(deps: T5)_
+- [x] **T10** Removed `ActivityBuffer` + test; dropped `recentActivity` from `/api/health` + `HealthResponse`; updated setup.md + web-ui SPEC; flipped assessment-history SPEC status _(deps: T5)_
 
 ### ✅ Checkpoint D — Complete
-- [ ] Full suite + builds + lint green; docs updated. **Ready for review / ship.**
+- [x] Full suite (264) + builds + lint green; no `ActivityBuffer`/`recentActivity` refs remain; docs updated. **Ready for review / ship** — pending a live-worker Gmail smoke on deploy.
 
 ---
 

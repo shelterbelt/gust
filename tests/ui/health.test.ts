@@ -2,7 +2,6 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 
 import type { HealthSnapshot } from "../../src/server.js";
-import { ActivityBuffer } from "../../src/ui/activity.js";
 import { registerAuth, makeRequireSession, SESSION_COOKIE } from "../../src/ui/auth.js";
 import type { UiConfig } from "../../src/ui/config.js";
 import { registerHealthRoutes, type UiHealthDeps } from "../../src/ui/routes/health.js";
@@ -23,12 +22,11 @@ function uiConfig(): UiConfig {
   };
 }
 
-function healthDeps(activity = new ActivityBuffer()): UiHealthDeps {
+function healthDeps(): UiHealthDeps {
   return {
     snapshot: async () => SNAPSHOT,
     notificationKind: "pubsub",
     dryRun: () => true,
-    activity,
   };
 }
 
@@ -62,16 +60,7 @@ describe("GET /api/health", () => {
   });
 
   it("returns the snapshot merged with UI fields when authed", async () => {
-    const activity = new ActivityBuffer();
-    activity.record({
-      messageId: "m1",
-      modelVersion: 7,
-      proposed: ["Label_1"],
-      applied: [],
-      dryRun: true,
-      at: "2026-05-22T00:01:00.000Z",
-    });
-    const app = await buildApp(healthDeps(activity));
+    const app = await buildApp(healthDeps());
     const cookie = await authedCookie(app);
 
     const res = await app.inject({ method: "GET", url: "/api/health", headers: { cookie } });
@@ -83,16 +72,6 @@ describe("GET /api/health", () => {
       lastProcessedAt: "2026-05-22T00:00:00.000Z",
       notificationKind: "pubsub",
       dryRun: true,
-      recentActivity: [
-        {
-          messageId: "m1",
-          modelVersion: 7,
-          proposed: ["Label_1"],
-          applied: [],
-          dryRun: true,
-          at: "2026-05-22T00:01:00.000Z",
-        },
-      ],
     });
     await app.close();
   });

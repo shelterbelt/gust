@@ -397,8 +397,13 @@ ECS Fargate works too — point the service at an EFS volume for
 ## Operations web UI (optional)
 
 The worker ships an **opt-in** browser console for monitoring and operating the
-service — health + recent activity, the deadletter queue (inspect/retry/discard),
-on-demand reclassify + watch registration, and a runtime `dryRun` toggle. The
+service — health + recent activity, a searchable **Reviewed Mail** history of
+every assessed message (with per-label scores vs thresholds and a Gmail-search
+picker to assess any message on demand), the deadletter queue
+(inspect/retry/discard), on-demand reclassify + watch registration, and a
+runtime `dryRun` toggle. Assessment history is stored durably on the state
+volume (`<state>/assessments.db`, retained 90 days — set
+`GST_ASSESSMENT_RETENTION_DAYS`) so it survives restarts. The
 console adapts to the worker's notification mode: the Gmail watch control appears
 only in Pub/Sub mode and is hidden under polling (there is no watch to register).
 It's

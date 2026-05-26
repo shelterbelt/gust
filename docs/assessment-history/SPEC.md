@@ -2,7 +2,9 @@
 
 > Feature spec, companion to the system-level [`/SPEC.md`](../../SPEC.md) and the
 > [Operations Web UI spec](../web-ui/SPEC.md). Scope confirmed with the operator
-> 2026-05-25. Status: **draft — awaiting approval**.
+> 2026-05-25. Status: **built 2026-05-25** (tasks T0–T10; see
+> [`tasks/plan.md`](../../tasks/plan.md)). Live-worker write path pending a real
+> Gmail smoke test on deploy.
 
 ## Objective
 
