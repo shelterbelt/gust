@@ -124,6 +124,24 @@ describe("ReviewedMail — history", () => {
     await waitFor(() => expect(urls.some((u) => u.includes("q=acme"))).toBe(true));
   });
 
+  it("filters by a model label chosen from the dropdown", async () => {
+    const urls: string[] = [];
+    mockFetch(async (url) => {
+      urls.push(url);
+      if (url.includes("/api/labels")) {
+        return json({ labels: [{ labelId: "Label_1", labelName: "Work" }] });
+      }
+      return ok({ entries: [entry()], nextCursor: null });
+    });
+    renderPage(<ReviewedMail />);
+    await screen.findByText("Quarterly numbers");
+
+    await userEvent.selectOptions(screen.getByLabelText("Label"), await screen.findByRole("option", { name: "Work" }));
+    await userEvent.click(screen.getByRole("button", { name: /^search$/i }));
+
+    await waitFor(() => expect(urls.some((u) => u.includes("label=Label_1"))).toBe(true));
+  });
+
   it("loads the next page via the cursor", async () => {
     mockFetch(async (url) => {
       if (url.includes("before=")) {

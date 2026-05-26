@@ -134,6 +134,16 @@ export async function fetchAssessments(query: AssessmentQuery = {}): Promise<Ass
   return apiGet<AssessmentPage>(`/api/assessments${qs ? `?${qs}` : ""}`);
 }
 
+export interface LabelOption {
+  labelId: string;
+  labelName: string;
+}
+
+export async function fetchLabels(): Promise<LabelOption[]> {
+  const { labels } = await apiGet<{ labels: LabelOption[] }>("/api/labels");
+  return labels ?? [];
+}
+
 export async function fetchAssessment(messageId: string): Promise<AssessmentDetail[]> {
   const { events } = await apiGet<{ events: AssessmentDetail[] }>(
     `/api/assessments/${encodeURIComponent(messageId)}`,

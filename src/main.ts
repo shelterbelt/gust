@@ -46,6 +46,7 @@ import { DryRunState, OverridesStore } from "./ui/overrides.js";
 import { registerAssessmentsRoutes } from "./ui/routes/assessments.js";
 import { registerDeadletterRoutes } from "./ui/routes/deadletter.js";
 import { registerHealthRoutes } from "./ui/routes/health.js";
+import { registerLabelsRoutes } from "./ui/routes/labels.js";
 import { registerMessagesRoutes } from "./ui/routes/messages.js";
 import { registerOpsRoutes } from "./ui/routes/ops.js";
 import { registerSettingsRoutes } from "./ui/routes/settings.js";
@@ -299,6 +300,17 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     if (assessments) {
       registerAssessmentsRoutes(app, { store: assessments }, guard);
       registerMessagesRoutes(app, { gmail, store: assessments }, guard);
+      registerLabelsRoutes(
+        app,
+        {
+          listLabels: () =>
+            holder
+              .get()
+              .labels.map((l) => ({ labelId: l.id, labelName: l.name }))
+              .sort((a, b) => a.labelName.localeCompare(b.labelName)),
+        },
+        guard,
+      );
     }
 
     // Capture the topic name where the union is narrowed (lost inside a closure).

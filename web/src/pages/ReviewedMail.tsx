@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   fetchAssessment,
   fetchAssessments,
+  fetchLabels,
   reclassify,
   searchMessages,
   UnauthorizedError,
@@ -82,7 +83,11 @@ function HistoryView({ onUnauthorized, onSelect }: SubViewProps) {
   const [qInput, setQInput] = useState("");
   const [source, setSource] = useState<AssessmentSource | "">("");
   const [mode, setMode] = useState<"" | "dry" | "live">("");
+  const [label, setLabel] = useState("");
   const [query, setQuery] = useState<AssessmentQuery>({});
+
+  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: fetchLabels, retry: false });
+  const labelOptions = labelsQ.data ?? [];
 
   const { data, error, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery({
@@ -104,6 +109,7 @@ function HistoryView({ onUnauthorized, onSelect }: SubViewProps) {
       q: qInput.trim() || undefined,
       source: source || undefined,
       dryRun: mode === "" ? undefined : mode === "dry",
+      label: label || undefined,
     });
   }
 
@@ -137,6 +143,14 @@ function HistoryView({ onUnauthorized, onSelect }: SubViewProps) {
           <option value="">All modes</option>
           <option value="dry">Dry run</option>
           <option value="live">Live</option>
+        </select>
+        <select aria-label="Label" value={label} onChange={(e) => setLabel(e.target.value)}>
+          <option value="">All labels</option>
+          {labelOptions.map((l) => (
+            <option key={l.labelId} value={l.labelId}>
+              {l.labelName}
+            </option>
+          ))}
         </select>
         <button type="submit">Search</button>
       </form>
