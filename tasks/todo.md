@@ -27,7 +27,7 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 - [x] Per-label scores vs thresholds visible (drawer with score bars + threshold marker + Re-assess). Tests/builds clean.
 
 ## Phase 4 — Search-backed Gmail picker
-- [ ] **T7** `gmail.searchMessages` + `GET /api/messages/search` (bounded metadata fetch + `assessed` flag) + tests _(deps: T2)_
+- [x] **T7** `gmail.searchMessages` + `GET /api/messages/search` (bounded metadata fetch + `assessed` flag via store.hasMessage) + tests _(deps: T2)_
 - [ ] **T8** Reviewed Mail — Find-in-Gmail view + Assess (reuse `/api/reclassify`) → detail drawer _(deps: T6, T7)_
 
 ### ✅ Checkpoint C2 — Picker

@@ -46,6 +46,7 @@ import { DryRunState, OverridesStore } from "./ui/overrides.js";
 import { registerAssessmentsRoutes } from "./ui/routes/assessments.js";
 import { registerDeadletterRoutes } from "./ui/routes/deadletter.js";
 import { registerHealthRoutes } from "./ui/routes/health.js";
+import { registerMessagesRoutes } from "./ui/routes/messages.js";
 import { registerOpsRoutes } from "./ui/routes/ops.js";
 import { registerSettingsRoutes } from "./ui/routes/settings.js";
 import { registerEvalRoutes, registerTrainingControlRoutes } from "./ui/routes/training.js";
@@ -284,6 +285,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     // store is defined here; the guard keeps the type honest.
     if (assessments) {
       registerAssessmentsRoutes(app, { store: assessments }, guard);
+      registerMessagesRoutes(app, { gmail, store: assessments }, guard);
     }
 
     // Capture the topic name where the union is narrowed (lost inside a closure).

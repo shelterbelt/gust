@@ -143,6 +143,13 @@ describe("AssessmentStore", () => {
     expect(page3.nextCursor).toBeNull();
   });
 
+  it("hasMessage reflects whether any event exists for a message", () => {
+    expect(store.hasMessage("m1")).toBe(false);
+    store.insert(make({ messageId: "m1" }));
+    expect(store.hasMessage("m1")).toBe(true);
+    expect(store.hasMessage("nope")).toBe(false);
+  });
+
   it("keeps multiple events for the same message, newest-first", () => {
     store.insert(make({ messageId: "m", assessedAt: "2026-05-25T10:00:00.000Z", modelVersion: 6 }));
     store.insert(make({ messageId: "m", assessedAt: "2026-05-25T11:00:00.000Z", modelVersion: 7 }));

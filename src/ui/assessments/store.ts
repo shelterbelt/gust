@@ -249,6 +249,15 @@ export class AssessmentStore {
     };
   }
 
+  /** Whether any assessment event exists for the message. */
+  hasMessage(messageId: string): boolean {
+    return (
+      this.db
+        .prepare("SELECT 1 FROM assessments WHERE message_id = ? LIMIT 1")
+        .get(messageId) !== undefined
+    );
+  }
+
   /** All assessment events for one message, newest-first, with full detail. */
   historyForMessage(messageId: string): AssessmentDetail[] {
     const rows = this.db

@@ -71,6 +71,8 @@ function makeService(): {
           calls.messagesGet.push({ args: p });
           return responses.messagesGet;
         },
+        // searchMessages is covered by tests/gmail/searchMessages.test.ts.
+        list: async () => ({ data: {} }),
         modify: async (p) => {
           calls.messagesModify.push({ args: p });
           return responses.messagesModify;

@@ -151,6 +151,25 @@ export async function fetchAssessment(messageId: string): Promise<AssessmentDeta
   return events;
 }
 
+// --- Gmail message picker ---------------------------------------------------
+
+export interface PickerResult {
+  messageId: string;
+  threadId: string;
+  subject?: string;
+  sender?: string;
+  date?: string;
+  assessed: boolean;
+}
+
+export async function searchMessages(q: string, max = 20): Promise<PickerResult[]> {
+  const params = new URLSearchParams({ q, max: String(max) });
+  const { results } = await apiGet<{ results: PickerResult[] }>(
+    `/api/messages/search?${params.toString()}`,
+  );
+  return results;
+}
+
 // --- On-demand ops ----------------------------------------------------------
 
 export interface ReclassifyResult {

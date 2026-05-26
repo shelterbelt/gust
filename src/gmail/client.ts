@@ -29,6 +29,11 @@ export interface GmailService {
         id: string;
         format: MessageFormat;
       }) => Promise<{ data: GmailMessage }>;
+      list: (params: {
+        userId: string;
+        q?: string;
+        maxResults?: number;
+      }) => Promise<{ data: { messages?: MessageRef[]; nextPageToken?: string } }>;
       modify: (params: {
         userId: string;
         id: string;
@@ -142,6 +147,15 @@ export class GmailClient {
   async getMessage(id: string, format: MessageFormat = "full"): Promise<GmailMessage> {
     const resp = await this.service.users.messages.get({ userId: "me", id, format });
     return resp.data;
+  }
+
+  /**
+   * Search messages with a Gmail query string (the same `q` as the Gmail search
+   * box). Returns id/threadId refs only — callers fetch metadata as needed.
+   */
+  async searchMessages(query: string, maxResults: number): Promise<MessageRef[]> {
+    const resp = await this.service.users.messages.list({ userId: "me", q: query, maxResults });
+    return (resp.data.messages ?? []).map((m) => ({ id: m.id, threadId: m.threadId }));
   }
 
   /**
