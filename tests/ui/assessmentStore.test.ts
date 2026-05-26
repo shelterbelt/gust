@@ -11,8 +11,8 @@ import {
 } from "../../src/ui/assessments/store.js";
 
 const SCORES: LabelScore[] = [
-  { labelId: "Label_1", labelName: "Work", score: 0.91, applied: true },
-  { labelId: "Label_2", labelName: "Receipts", score: 0.12, applied: false },
+  { labelId: "Label_1", labelName: "Work", score: 0.91, threshold: 0.5, applied: true },
+  { labelId: "Label_2", labelName: "Receipts", score: 0.12, threshold: 0.4, applied: false },
 ];
 
 function make(overrides: Partial<NewAssessment> = {}): NewAssessment {

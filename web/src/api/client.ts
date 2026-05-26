@@ -103,6 +103,21 @@ export interface AssessmentSummary {
   applied: string[];
 }
 
+export interface LabelScore {
+  labelId: string;
+  labelName: string;
+  score: number;
+  threshold: number;
+  applied: boolean;
+}
+
+export interface AssessmentDetail extends AssessmentSummary {
+  alreadyPresent: string[];
+  snippet?: string;
+  internalDate?: string;
+  scores: LabelScore[];
+}
+
 export interface AssessmentQuery {
   limit?: number;
   before?: string;
@@ -127,6 +142,13 @@ export async function fetchAssessments(query: AssessmentQuery = {}): Promise<Ass
   if (query.dryRun !== undefined) params.set("dryRun", String(query.dryRun));
   const qs = params.toString();
   return apiGet<AssessmentPage>(`/api/assessments${qs ? `?${qs}` : ""}`);
+}
+
+export async function fetchAssessment(messageId: string): Promise<AssessmentDetail[]> {
+  const { events } = await apiGet<{ events: AssessmentDetail[] }>(
+    `/api/assessments/${encodeURIComponent(messageId)}`,
+  );
+  return events;
 }
 
 // --- On-demand ops ----------------------------------------------------------

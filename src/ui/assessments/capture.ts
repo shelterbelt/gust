@@ -8,7 +8,7 @@
  */
 import { extractSender, getHeader } from "../../features/headers.js";
 import type { GmailMessage } from "../../gmail/types.js";
-import { labelNameIndex } from "../../model/labelNames.js";
+import { labelInfoIndex } from "../../model/labelNames.js";
 import type { LabelPrediction } from "../../model/predict.js";
 import type { Model } from "../../model/types.js";
 import type { ApplyResult } from "../../pipeline/apply.js";
@@ -31,14 +31,18 @@ export function toNewAssessment(input: CaptureInput): NewAssessment {
   const headers = message.payload?.headers;
   const fromValue = getHeader(headers, "From");
   const { address } = fromValue ? extractSender(fromValue) : { address: undefined };
-  const names = labelNameIndex(model);
+  const info = labelInfoIndex(model);
 
-  const scores: LabelScore[] = input.predictions.map((p) => ({
-    labelId: p.labelId,
-    labelName: names.get(p.labelId) ?? p.labelId,
-    score: p.score,
-    applied: p.applied,
-  }));
+  const scores: LabelScore[] = input.predictions.map((p) => {
+    const meta = info.get(p.labelId);
+    return {
+      labelId: p.labelId,
+      labelName: meta?.name ?? p.labelId,
+      score: p.score,
+      threshold: meta?.threshold ?? 0,
+      applied: p.applied,
+    };
+  });
 
   return {
     messageId: input.messageId,

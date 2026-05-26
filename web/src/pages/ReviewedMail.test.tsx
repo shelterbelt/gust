@@ -4,8 +4,24 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AssessmentPage, AssessmentSummary } from "../api/client.js";
+import type { AssessmentDetail, AssessmentPage, AssessmentSummary } from "../api/client.js";
 import { ReviewedMail } from "./ReviewedMail.js";
+
+function detail(overrides: Partial<AssessmentDetail> = {}): AssessmentDetail {
+  return {
+    ...entry(),
+    alreadyPresent: [],
+    snippet: "the snippet",
+    scores: [
+      { labelId: "Label_1", labelName: "Work", score: 0.9, threshold: 0.5, applied: true },
+      { labelId: "Label_2", labelName: "News", score: 0.2, threshold: 0.4, applied: false },
+    ],
+    ...overrides,
+  };
+}
+
+const json = (obj: unknown) => new Response(JSON.stringify(obj), { status: 200 });
+const isDetailUrl = (url: string) => /\/api\/assessments\/[^?]/.test(url);
 
 function entry(overrides: Partial<AssessmentSummary> = {}): AssessmentSummary {
   return {
@@ -109,6 +125,48 @@ describe("ReviewedMail — history", () => {
     expect(await screen.findByText("Second page")).toBeInTheDocument();
     // Both pages remain rendered.
     expect(screen.getByText("First page")).toBeInTheDocument();
+  });
+
+  it("opens a detail drawer with per-label score bars on Details", async () => {
+    mockFetch(async (url) => {
+      if (isDetailUrl(url)) return json({ events: [detail()] });
+      return ok({ entries: [entry()], nextCursor: null });
+    });
+    renderPage(<ReviewedMail />);
+    await screen.findByText("Quarterly numbers");
+
+    await userEvent.click(screen.getByRole("button", { name: /details/i }));
+
+    const dialog = await screen.findByRole("dialog", { name: /assessment detail/i });
+    expect(within(dialog).getByText("Work")).toBeInTheDocument();
+    expect(within(dialog).getByText("News")).toBeInTheDocument();
+    expect(within(dialog).getByText("0.90")).toBeInTheDocument();
+    expect(within(dialog).getByTitle(/threshold 0.50/)).toBeInTheDocument();
+  });
+
+  it("re-assesses a message and refetches the detail", async () => {
+    let detailCalls = 0;
+    let reclassifyCalls = 0;
+    mockFetch(async (url) => {
+      if (url.includes("/api/reclassify")) {
+        reclassifyCalls += 1;
+        return json({ results: [{ messageId: "m1", status: "ok", proposed: [], applied: [] }] });
+      }
+      if (isDetailUrl(url)) {
+        detailCalls += 1;
+        return json({ events: [detail()] });
+      }
+      return ok({ entries: [entry()], nextCursor: null });
+    });
+    renderPage(<ReviewedMail />);
+    await screen.findByText("Quarterly numbers");
+    await userEvent.click(screen.getByRole("button", { name: /details/i }));
+    await screen.findByRole("dialog", { name: /assessment detail/i });
+
+    await userEvent.click(screen.getByRole("button", { name: /^re-assess$/i }));
+
+    await waitFor(() => expect(reclassifyCalls).toBe(1));
+    await waitFor(() => expect(detailCalls).toBeGreaterThanOrEqual(2)); // initial + refetch
   });
 
   it("renders distinct proposed and applied chips", async () => {

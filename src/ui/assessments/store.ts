@@ -24,6 +24,8 @@ export interface LabelScore {
   readonly labelId: string;
   readonly labelName: string;
   readonly score: number;
+  /** The label's decision threshold at assessment time (score ≥ threshold ⇒ applied). */
+  readonly threshold: number;
   readonly applied: boolean;
 }
 

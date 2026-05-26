@@ -21,10 +21,10 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 - [x] Operator can search/browse history; Dashboard activity reads the durable store (survives restarts). Tests/builds clean. **Human review.**
 
 ## Phase 3 — Detail view
-- [ ] **T6** `GET /api/assessments/:messageId` + detail drawer (score bars + threshold line + Re-assess) _(deps: T4)_
+- [x] **T6** `GET /api/assessments/:messageId` + detail drawer (score bars + threshold line + Re-assess) _(deps: T4)_ — threshold now captured per-score at assessment time (LabelScore.threshold)
 
 ### ✅ Checkpoint C1 — Detail
-- [ ] Per-label scores vs thresholds visible. Tests/builds clean.
+- [x] Per-label scores vs thresholds visible (drawer with score bars + threshold marker + Re-assess). Tests/builds clean.
 
 ## Phase 4 — Search-backed Gmail picker
 - [ ] **T7** `gmail.searchMessages` + `GET /api/messages/search` (bounded metadata fetch + `assessed` flag) + tests _(deps: T2)_

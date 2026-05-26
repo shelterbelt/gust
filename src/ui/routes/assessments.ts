@@ -1,21 +1,20 @@
 /**
  * Assessment-history read routes (guarded).
  *
- *   GET /api/assessments  → most-recent-first page of summaries + nextCursor
+ *   GET /api/assessments              → most-recent-first page + nextCursor
+ *   GET /api/assessments/:messageId   → every assessment event for one message
+ *                                       (newest-first, full detail incl. scores)
  *
- * Query params (all optional): limit, before (cursor), q (subject/sender
+ * List query params (all optional): limit, before (cursor), q (subject/sender
  * substring), label (labelId), source, dryRun. Parsing only — the store
  * (AssessmentStore.query) owns clamping, filtering, and cursor decoding.
- *
- * The per-message detail route (GET /api/assessments/:messageId) lands with the
- * detail view (T6).
  */
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 
 import type { AssessmentSource, AssessmentStore } from "../assessments/store.js";
 
 export interface AssessmentsDeps {
-  readonly store: Pick<AssessmentStore, "query">;
+  readonly store: Pick<AssessmentStore, "query" | "historyForMessage">;
 }
 
 interface ListQuery {
@@ -56,5 +55,11 @@ export function registerAssessmentsRoutes(
         dryRun: parseBool(dryRun),
       });
     },
+  );
+
+  app.get<{ Params: { messageId: string } }>(
+    "/api/assessments/:messageId",
+    { preHandler: guard },
+    async (req) => ({ events: deps.store.historyForMessage(req.params.messageId) }),
   );
 }

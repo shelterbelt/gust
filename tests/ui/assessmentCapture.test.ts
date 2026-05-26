@@ -9,8 +9,8 @@ import { toNewAssessment, type CaptureInput } from "../../src/ui/assessments/cap
 const MODEL = {
   modelVersion: 7,
   labels: [
-    { id: "Label_1", name: "Work" },
-    { id: "Label_2", name: "Receipts" },
+    { id: "Label_1", name: "Work", threshold: 0.5 },
+    { id: "Label_2", name: "Receipts", threshold: 0.4 },
   ],
 } as unknown as Model;
 
@@ -73,9 +73,10 @@ describe("toNewAssessment", () => {
     ];
     const a = toNewAssessment(input({ predictions: preds }));
     expect(a.scores).toEqual([
-      { labelId: "Label_1", labelName: "Work", score: 0.9, applied: true },
-      { labelId: "Label_2", labelName: "Receipts", score: 0.1, applied: false },
-      { labelId: "Label_unknown", labelName: "Label_unknown", score: 0.5, applied: false },
+      { labelId: "Label_1", labelName: "Work", score: 0.9, threshold: 0.5, applied: true },
+      { labelId: "Label_2", labelName: "Receipts", score: 0.1, threshold: 0.4, applied: false },
+      // Unknown label (not in the model) falls back to id + threshold 0.
+      { labelId: "Label_unknown", labelName: "Label_unknown", score: 0.5, threshold: 0, applied: false },
     ]);
   });
 

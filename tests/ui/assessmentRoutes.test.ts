@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import { makeRequireSession, registerAuth, SESSION_COOKIE } from "../../src/ui/auth.js";
 import type { UiConfig } from "../../src/ui/config.js";
-import type { QueryParams, QueryResult } from "../../src/ui/assessments/store.js";
+import type {
+  AssessmentDetail,
+  QueryParams,
+  QueryResult,
+} from "../../src/ui/assessments/store.js";
 import { registerAssessmentsRoutes, type AssessmentsDeps } from "../../src/ui/routes/assessments.js";
 
 function uiConfig(): UiConfig {
@@ -33,18 +37,43 @@ const PAGE: QueryResult = {
   nextCursor: "2026-05-25T12:00:00.000Z|2",
 };
 
-function buildDeps(query: (p: QueryParams) => QueryResult = () => PAGE): {
+const DETAIL: AssessmentDetail = {
+  id: 2,
+  messageId: "m2",
+  assessedAt: "2026-05-25T12:00:00.000Z",
+  source: "poll",
+  modelVersion: 7,
+  dryRun: true,
+  subject: "Hello",
+  sender: "a@b.com",
+  proposed: ["Label_1"],
+  applied: [],
+  alreadyPresent: [],
+  scores: [{ labelId: "Label_1", labelName: "Work", score: 0.9, threshold: 0.5, applied: true }],
+};
+
+function buildDeps(
+  query: (p: QueryParams) => QueryResult = () => PAGE,
+  history: (id: string) => AssessmentDetail[] = () => [DETAIL],
+): {
   deps: AssessmentsDeps;
   calls: QueryParams[];
+  historyCalls: string[];
 } {
   const calls: QueryParams[] = [];
+  const historyCalls: string[] = [];
   return {
     calls,
+    historyCalls,
     deps: {
       store: {
         query: (p: QueryParams = {}) => {
           calls.push(p);
           return query(p);
+        },
+        historyForMessage: (id: string) => {
+          historyCalls.push(id);
+          return history(id);
         },
       },
     },
@@ -125,6 +154,26 @@ describe("GET /api/assessments", () => {
       source: undefined,
       dryRun: undefined,
     });
+    await app.close();
+  });
+});
+
+describe("GET /api/assessments/:messageId", () => {
+  it("401s without a session", async () => {
+    const { deps } = buildDeps();
+    const app = await buildApp(deps);
+    expect((await app.inject({ method: "GET", url: "/api/assessments/m2" })).statusCode).toBe(401);
+    await app.close();
+  });
+
+  it("returns the message's assessment events when authed", async () => {
+    const { deps, historyCalls } = buildDeps();
+    const app = await buildApp(deps);
+    const cookie = await authedCookie(app);
+    const res = await app.inject({ method: "GET", url: "/api/assessments/m2", headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ events: [DETAIL] });
+    expect(historyCalls).toEqual(["m2"]);
     await app.close();
   });
 });
