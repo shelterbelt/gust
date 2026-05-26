@@ -113,6 +113,7 @@ function HistoryView({ onUnauthorized, onSelect }: SubViewProps) {
   }
 
   const entries: AssessmentSummary[] = data?.pages.flatMap((p) => p.entries) ?? [];
+  const labelNames = new Map(labelOptions.map((l) => [l.labelId, l.labelName]));
 
   return (
     <>
@@ -181,7 +182,12 @@ function HistoryView({ onUnauthorized, onSelect }: SubViewProps) {
             </thead>
             <tbody>
               {entries.map((e) => (
-                <Row key={e.id} entry={e} onSelect={() => onSelect(e.messageId)} />
+                <Row
+                  key={e.id}
+                  entry={e}
+                  labelNames={labelNames}
+                  onSelect={() => onSelect(e.messageId)}
+                />
               ))}
             </tbody>
           </table>
@@ -202,17 +208,25 @@ function HistoryView({ onUnauthorized, onSelect }: SubViewProps) {
   );
 }
 
-function Row({ entry, onSelect }: { entry: AssessmentSummary; onSelect: () => void }) {
+function Row({
+  entry,
+  labelNames,
+  onSelect,
+}: {
+  entry: AssessmentSummary;
+  labelNames: Map<string, string>;
+  onSelect: () => void;
+}) {
   return (
     <tr>
       <td>{formatTime(entry.assessedAt)}</td>
       <td>{entry.senderName ?? entry.sender ?? "—"}</td>
       <td>{entry.subject ?? "—"}</td>
       <td>
-        <Chips ids={entry.proposed} />
+        <Chips ids={entry.proposed} labelNames={labelNames} />
       </td>
       <td>
-        <Chips ids={entry.applied} dryRun={entry.dryRun} />
+        <Chips ids={entry.applied} labelNames={labelNames} dryRun={entry.dryRun} />
       </td>
       <td>
         <span className={`rm-badge ${entry.dryRun ? "rm-dry" : "rm-live"}`}>
@@ -339,13 +353,21 @@ function FindInGmail({ onUnauthorized, onSelect }: SubViewProps) {
   );
 }
 
-function Chips({ ids, dryRun }: { ids: string[]; dryRun?: boolean }) {
+function Chips({
+  ids,
+  labelNames,
+  dryRun,
+}: {
+  ids: string[];
+  labelNames: Map<string, string>;
+  dryRun?: boolean;
+}) {
   if (ids.length === 0) return <span className="rm-muted">{dryRun ? "(dry run)" : "—"}</span>;
   return (
     <span className="rm-chips">
       {ids.map((id) => (
-        <span key={id} className="rm-chip">
-          {id}
+        <span key={id} className="rm-chip" title={id}>
+          {labelNames.get(id) ?? id}
         </span>
       ))}
     </span>

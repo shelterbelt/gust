@@ -124,6 +124,23 @@ describe("ReviewedMail — history", () => {
     await waitFor(() => expect(urls.some((u) => u.includes("q=acme"))).toBe(true));
   });
 
+  it("shows human label names from /api/labels in the chips", async () => {
+    mockFetch(async (url) => {
+      if (url.includes("/api/labels")) {
+        return json({ labels: [{ labelId: "Label_1", labelName: "Work" }] });
+      }
+      return ok({
+        entries: [entry({ proposed: ["Label_1"], applied: ["Label_1"] })],
+        nextCursor: null,
+      });
+    });
+    renderPage(<ReviewedMail />);
+
+    const row = (await screen.findByText("Quarterly numbers")).closest("tr")!;
+    await waitFor(() => expect(within(row).getAllByText("Work")).toHaveLength(2)); // proposed + applied
+    expect(within(row).queryByText("Label_1")).not.toBeInTheDocument(); // id replaced by name
+  });
+
   it("filters by a model label chosen from the dropdown", async () => {
     const urls: string[] = [];
     mockFetch(async (url) => {

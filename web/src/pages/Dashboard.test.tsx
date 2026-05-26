@@ -35,8 +35,11 @@ const ACTIVITY: AssessmentPage = {
   nextCursor: null,
 };
 
-/** Serve health + an empty assessment page; override per test as needed. */
+const LABELS = [{ labelId: "Label_Work", labelName: "Work" }];
+
+/** Serve health + labels + an empty assessment page; override per test as needed. */
 function route(url: string, health: HealthResponse = HEALTH, activity: AssessmentPage = ACTIVITY): Response {
+  if (url.startsWith("/api/labels")) return new Response(JSON.stringify({ labels: LABELS }), { status: 200 });
   if (url.startsWith("/api/assessments")) return new Response(JSON.stringify(activity), { status: 200 });
   return new Response(JSON.stringify(health), { status: 200 });
 }
@@ -70,7 +73,7 @@ describe("Dashboard", () => {
     expect(screen.getByText("Dry run")).toBeInTheDocument(); // Mode card (exact, not "(dry run)")
     expect(await screen.findByText("Weekly digest")).toBeInTheDocument(); // activity subject
     expect(screen.getByText("Corp News")).toBeInTheDocument(); // activity sender
-    expect(screen.getByText("Label_Work")).toBeInTheDocument();
+    expect(await screen.findByText("Work")).toBeInTheDocument(); // label id resolved to name
   });
 
   it("shows an error state when the request fails", async () => {

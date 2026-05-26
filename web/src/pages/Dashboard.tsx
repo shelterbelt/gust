@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { fetchAssessments, fetchHealth, setDryRun, UnauthorizedError } from "../api/client.js";
+import {
+  fetchAssessments,
+  fetchHealth,
+  fetchLabels,
+  setDryRun,
+  UnauthorizedError,
+} from "../api/client.js";
 import "./Dashboard.css";
 
 const POLL_INTERVAL_MS = 5000;
@@ -35,6 +41,8 @@ export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) 
     refetchInterval: POLL_INTERVAL_MS,
     retry: false,
   });
+  // Label id → name, for showing readable labels in the activity table.
+  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: fetchLabels, retry: false });
 
   useEffect(() => {
     if (error instanceof UnauthorizedError || activityQ.error instanceof UnauthorizedError) {
@@ -57,6 +65,9 @@ export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) 
   }
 
   const activity = activityQ.data?.entries ?? [];
+  const labelNames = new Map((labelsQ.data ?? []).map((l) => [l.labelId, l.labelName]));
+  const labelText = (ids: string[]): string =>
+    ids.map((id) => labelNames.get(id) ?? id).join(", ");
 
   return (
     <div className="dash">
@@ -105,8 +116,8 @@ export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) 
                   <td>{formatTime(a.assessedAt)}</td>
                   <td>{a.senderName ?? a.sender ?? "—"}</td>
                   <td>{a.subject ?? a.messageId}</td>
-                  <td>{a.proposed.join(", ") || "—"}</td>
-                  <td>{a.applied.join(", ") || (a.dryRun ? "(dry run)" : "—")}</td>
+                  <td>{labelText(a.proposed) || "—"}</td>
+                  <td>{labelText(a.applied) || (a.dryRun ? "(dry run)" : "—")}</td>
                 </tr>
               ))}
             </tbody>
