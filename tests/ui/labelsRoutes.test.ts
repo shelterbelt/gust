@@ -26,7 +26,7 @@ async function buildApp(): Promise<FastifyInstance> {
     exchangeCode: async () => ({ accessToken: "t" }),
     fetchUserInfo: async () => ({ email: "owner@example.com", emailVerified: true }),
   });
-  registerLabelsRoutes(app, { listLabels: () => LABELS }, makeRequireSession(cfg));
+  registerLabelsRoutes(app, { listLabels: async () => LABELS }, makeRequireSession(cfg));
   await app.ready();
   return app;
 }

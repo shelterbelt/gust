@@ -196,6 +196,34 @@ describe("ReviewedMail — history", () => {
     expect(within(dialog).getByTitle(/threshold 0.50/)).toBeInTheDocument();
   });
 
+  it("resolves score label names from /api/labels in the drawer", async () => {
+    mockFetch(async (url) => {
+      if (url.includes("/api/labels")) {
+        return json({ labels: [{ labelId: "Label_1", labelName: "Work" }] });
+      }
+      if (isDetailUrl(url)) {
+        return json({
+          events: [
+            detail({
+              // Stored name is the id (model exports ids as names) — must resolve to "Work".
+              scores: [
+                { labelId: "Label_1", labelName: "Label_1", score: 0.9, threshold: 0.5, applied: true },
+              ],
+            }),
+          ],
+        });
+      }
+      return ok({ entries: [entry()], nextCursor: null });
+    });
+    renderPage(<ReviewedMail />);
+    await screen.findByText("Quarterly numbers");
+
+    await userEvent.click(screen.getByRole("button", { name: /details/i }));
+    const dialog = await screen.findByRole("dialog", { name: /assessment detail/i });
+    await waitFor(() => expect(within(dialog).getByText("Work")).toBeInTheDocument());
+    expect(within(dialog).queryByText("Label_1")).not.toBeInTheDocument();
+  });
+
   it("re-assesses a message and refetches the detail", async () => {
     let detailCalls = 0;
     let reclassifyCalls = 0;

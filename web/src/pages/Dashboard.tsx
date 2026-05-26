@@ -42,7 +42,12 @@ export function Dashboard({ onUnauthorized = defaultRedirect }: DashboardProps) 
     retry: false,
   });
   // Label id → name, for showing readable labels in the activity table.
-  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: fetchLabels, retry: false });
+  const labelsQ = useQuery({
+    queryKey: ["labels"],
+    queryFn: fetchLabels,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
 
   useEffect(() => {
     if (error instanceof UnauthorizedError || activityQ.error instanceof UnauthorizedError) {

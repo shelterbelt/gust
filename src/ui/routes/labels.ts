@@ -1,10 +1,11 @@
 /**
- * GET /api/labels (guarded) — the label set the model can apply, as
- * { labelId, labelName } pairs, for populating the Reviewed Mail label filter.
+ * GET /api/labels (guarded) — { labelId, labelName } pairs for the label set the
+ * model can apply, used to render human-readable label names (and the Reviewed
+ * Mail filter) in place of opaque Gmail label IDs.
  *
- * Sourced from the live model (the authoritative set), not from the assessment
- * rows, so the filter offers every taggable label even before any message has
- * been assessed with it.
+ * Display names come from Gmail (users.labels.list), not the model: the model
+ * artifact stores the Gmail label *id* as its `name`, so a user label reads as
+ * "Label_111" without this resolution.
  */
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 
@@ -14,7 +15,7 @@ export interface LabelOption {
 }
 
 export interface LabelsDeps {
-  readonly listLabels: () => LabelOption[];
+  readonly listLabels: () => Promise<LabelOption[]>;
 }
 
 export function registerLabelsRoutes(
@@ -22,5 +23,5 @@ export function registerLabelsRoutes(
   deps: LabelsDeps,
   guard: preHandlerHookHandler,
 ): void {
-  app.get("/api/labels", { preHandler: guard }, async () => ({ labels: deps.listLabels() }));
+  app.get("/api/labels", { preHandler: guard }, async () => ({ labels: await deps.listLabels() }));
 }

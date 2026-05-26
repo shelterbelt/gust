@@ -85,7 +85,12 @@ function HistoryView({ onUnauthorized, onSelect }: SubViewProps) {
   const [label, setLabel] = useState("");
   const [query, setQuery] = useState<AssessmentQuery>({});
 
-  const labelsQ = useQuery({ queryKey: ["labels"], queryFn: fetchLabels, retry: false });
+  const labelsQ = useQuery({
+    queryKey: ["labels"],
+    queryFn: fetchLabels,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
   const labelOptions = labelsQ.data ?? [];
 
   const { data, error, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } =

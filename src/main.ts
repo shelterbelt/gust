@@ -303,11 +303,20 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
       registerLabelsRoutes(
         app,
         {
-          listLabels: () =>
-            holder
+          // The model stores the Gmail label *id* as its name, so resolve human
+          // names from Gmail. Fall back to the model name if the call fails.
+          listLabels: async () => {
+            let gmailNames = new Map<string, string>();
+            try {
+              gmailNames = new Map((await gmail.listLabels()).map((l) => [l.id, l.name]));
+            } catch (err) {
+              logger.warn({ err: (err as Error).message }, "labels.list failed; using model names");
+            }
+            return holder
               .get()
-              .labels.map((l) => ({ labelId: l.id, labelName: l.name }))
-              .sort((a, b) => a.labelName.localeCompare(b.labelName)),
+              .labels.map((l) => ({ labelId: l.id, labelName: gmailNames.get(l.id) ?? l.name }))
+              .sort((a, b) => a.labelName.localeCompare(b.labelName));
+          },
         },
         guard,
       );

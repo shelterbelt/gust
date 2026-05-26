@@ -1,8 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { fetchAssessment, reclassify, type AssessmentDetail, type LabelScore } from "../api/client.js";
+import {
+  fetchAssessment,
+  fetchLabels,
+  reclassify,
+  type AssessmentDetail,
+  type LabelScore,
+} from "../api/client.js";
 import { formatTime } from "./format.js";
 import "./ReviewedMail.css";
+
+const LABELS_STALE_MS = 5 * 60 * 1000;
 
 /**
  * Side panel showing every assessment event for one message: the apply decision
@@ -23,6 +31,13 @@ export function DetailDrawer({ messageId, onClose }: { messageId: string; onClos
       void qc.invalidateQueries({ queryKey: ["assessments"] });
     },
   });
+  const labelsQ = useQuery({
+    queryKey: ["labels"],
+    queryFn: fetchLabels,
+    retry: false,
+    staleTime: LABELS_STALE_MS,
+  });
+  const labelNames = new Map((labelsQ.data ?? []).map((l) => [l.labelId, l.labelName]));
 
   return (
     <aside className="rm-drawer" role="dialog" aria-label="Assessment detail">
@@ -51,12 +66,20 @@ export function DetailDrawer({ messageId, onClose }: { messageId: string; onClos
       )}
       {data?.length === 0 && <p className="msg">No assessment events for this message.</p>}
 
-      {data?.map((event) => <EventBlock key={event.id} event={event} />)}
+      {data?.map((event) => (
+        <EventBlock key={event.id} event={event} labelNames={labelNames} />
+      ))}
     </aside>
   );
 }
 
-function EventBlock({ event }: { event: AssessmentDetail }) {
+function EventBlock({
+  event,
+  labelNames,
+}: {
+  event: AssessmentDetail;
+  labelNames: Map<string, string>;
+}) {
   const scores = [...event.scores].sort((a, b) => b.score - a.score);
   return (
     <div className="rm-event">
@@ -71,20 +94,22 @@ function EventBlock({ event }: { event: AssessmentDetail }) {
       {event.subject && <p className="rm-event-subject">{event.subject}</p>}
       <div className="rm-scores">
         {scores.map((s) => (
-          <ScoreBar key={s.labelId} score={s} />
+          <ScoreBar key={s.labelId} score={s} name={labelNames.get(s.labelId) ?? s.labelName} />
         ))}
       </div>
     </div>
   );
 }
 
-function ScoreBar({ score }: { score: LabelScore }) {
+function ScoreBar({ score, name }: { score: LabelScore; name: string }) {
   const pct = clampPct(score.score);
   const thresholdPct = clampPct(score.threshold);
   return (
     <div className="rm-score">
       <div className="rm-score-head">
-        <span className="rm-score-name">{score.labelName}</span>
+        <span className="rm-score-name" title={score.labelId}>
+          {name}
+        </span>
         <span className="rm-score-val">{score.score.toFixed(2)}</span>
       </div>
       <div className="rm-track">
