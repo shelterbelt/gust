@@ -103,13 +103,24 @@ describe("AssessmentStore", () => {
       expect(store.query({ q: "shop.com" }).entries.map((e) => e.messageId)).toEqual(["receipt"]);
     });
 
-    it("label matches proposed or applied without partial-id collisions", () => {
+    it("treats LIKE wildcards in q literally", () => {
+      store.insert(make({ messageId: "lit", subject: "a_b discount", sender: "x@y.com" }));
+      // `_` must match a literal underscore, not any character.
+      expect(store.query({ q: "a_b" }).entries.map((e) => e.messageId)).toEqual(["lit"]);
+      expect(store.query({ q: "aXb" }).entries).toHaveLength(0);
+      // `%` is literal too.
+      expect(store.query({ q: "100%" }).entries).toHaveLength(0);
+    });
+
+    it("label matches proposed or applied exactly (no wildcard/partial collisions)", () => {
       expect(store.query({ label: "Label_1" }).entries.map((e) => e.messageId)).toEqual(["work"]);
       expect(store.query({ label: "Label_2" }).entries.map((e) => e.messageId)).toEqual([
         "receipt",
       ]);
-      // "Label_1" must not match a row whose only label is "Label_12".
-      store.insert(make({ messageId: "other", proposed: ["Label_12"], applied: [] }));
+      // "Label_1" must not match "Label_12" (length) nor "LabelX1" (the `_`
+      // would be a single-char wildcard under a naive LIKE).
+      store.insert(make({ messageId: "longer", proposed: ["Label_12"], applied: [] }));
+      store.insert(make({ messageId: "wild", proposed: ["LabelX1"], applied: [] }));
       expect(store.query({ label: "Label_1" }).entries.map((e) => e.messageId)).toEqual(["work"]);
     });
 
@@ -123,6 +134,13 @@ describe("AssessmentStore", () => {
         ["work"],
       );
     });
+  });
+
+  it("falls back to the default limit when limit is not finite", () => {
+    store.insert(make({ messageId: "a" }));
+    // A malformed `?limit=abc` reaches the store as NaN; must not throw or bind NaN.
+    expect(() => store.query({ limit: Number.NaN })).not.toThrow();
+    expect(store.query({ limit: Number.NaN }).entries.map((e) => e.messageId)).toEqual(["a"]);
   });
 
   it("paginates with a stable cursor and reports nextCursor=null on the last page", () => {

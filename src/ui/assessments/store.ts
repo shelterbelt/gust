@@ -116,6 +116,11 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
 }
 
+/** Escape SQLite LIKE wildcards so user text matches literally (paired with ESCAPE '\'). */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
 function encodeCursor(assessedAt: string, id: number): string {
   return `${assessedAt}|${id}`;
 }
@@ -202,19 +207,25 @@ export class AssessmentStore {
 
   /** Most-recent-first page of summaries matching the filters. */
   query(params: QueryParams = {}): QueryResult {
-    const limit = clamp(Math.trunc(params.limit ?? DEFAULT_LIMIT), 1, MAX_LIMIT);
+    const requested = Math.trunc(params.limit ?? DEFAULT_LIMIT);
+    const limit = clamp(Number.isFinite(requested) ? requested : DEFAULT_LIMIT, 1, MAX_LIMIT);
     const where: string[] = [];
     const bind: Record<string, unknown> = {};
 
     if (params.q) {
-      where.push("(LOWER(subject) LIKE @q OR LOWER(sender) LIKE @q)");
-      bind.q = `%${params.q.toLowerCase()}%`;
+      // Escape LIKE wildcards so a literal `_`/`%` in the search text doesn't act
+      // as a pattern (labelIds and addresses commonly contain `_`).
+      where.push("(LOWER(subject) LIKE @q ESCAPE '\\' OR LOWER(sender) LIKE @q ESCAPE '\\')");
+      bind.q = `%${escapeLike(params.q.toLowerCase())}%`;
     }
     if (params.label) {
-      // labelIds are stored as quoted JSON tokens, e.g. ["Label_1"]; the quotes
-      // delimit the match so "Label_1" can't partially-match "Label_12".
-      where.push("(proposed LIKE @label OR applied LIKE @label)");
-      bind.label = `%"${params.label}"%`;
+      // Exact membership over the JSON arrays (json_each) — a substring LIKE
+      // would treat `_` in a labelId as a wildcard and cross-match.
+      where.push(
+        "(EXISTS (SELECT 1 FROM json_each(proposed) WHERE value = @label) " +
+          "OR EXISTS (SELECT 1 FROM json_each(applied) WHERE value = @label))",
+      );
+      bind.label = params.label;
     }
     if (params.source) {
       where.push("source = @source");
