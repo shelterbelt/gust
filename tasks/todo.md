@@ -34,7 +34,7 @@ Tracks [`tasks/plan.md`](./plan.md). Check off as completed.
 - [x] Search Gmail → assess on demand → persisted → detail drawer. End-to-end works. Tests/builds clean. **Human review.**
 
 ## Phase 5 — Retention + cleanup
-- [ ] **T9** Retention wiring — `GST_ASSESSMENT_RETENTION_DAYS` (default 90) + boot prune + daily timer _(deps: T2)_
+- [x] **T9** Retention wiring — `GST_ASSESSMENT_RETENTION_DAYS` (default 90; negative disables) + boot prune + daily timer _(deps: T2)_
 - [ ] **T10** Remove `ActivityBuffer`; drop `recentActivity` from `/api/health`; update docs + flip spec status _(deps: T5)_
 
 ### ✅ Checkpoint D — Complete

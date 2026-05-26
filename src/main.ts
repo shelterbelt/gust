@@ -38,6 +38,7 @@ import { buildHealthApp, StandardHealthProvider } from "./server.js";
 import { mountUi } from "./ui/app.js";
 import { ActivityBuffer } from "./ui/activity.js";
 import { toNewAssessment } from "./ui/assessments/capture.js";
+import { cutoffIso, resolveRetentionDays } from "./ui/assessments/retention.js";
 import { AssessmentStore, type AssessmentSource } from "./ui/assessments/store.js";
 import { makeRequireSession, registerAuth } from "./ui/auth.js";
 import { loadUiConfig } from "./ui/config.js";
@@ -110,6 +111,29 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
   const assessments = uiConfig
     ? new AssessmentStore(`${cfg.paths.state}/assessments.db`)
     : undefined;
+
+  // Prune expired assessments on boot, then daily. Disabled when retention is
+  // set to a negative value. Pruning is best-effort — failures only log.
+  let stopRetention: () => void = () => {};
+  if (assessments) {
+    const retentionDays = resolveRetentionDays(process.env.GST_ASSESSMENT_RETENTION_DAYS);
+    if (retentionDays === null) {
+      logger.info({}, "assessment retention disabled; history kept indefinitely");
+    } else {
+      const prune = (): void => {
+        try {
+          const removed = assessments.prune(cutoffIso(retentionDays));
+          if (removed > 0) logger.info({ removed, retentionDays }, "pruned expired assessments");
+        } catch (err) {
+          logger.warn({ err: (err as Error).message }, "assessment prune failed");
+        }
+      };
+      prune();
+      const timer = setInterval(prune, 24 * 60 * 60 * 1000);
+      timer.unref?.();
+      stopRetention = () => clearInterval(timer);
+    }
+  }
 
   // dryRun is a runtime value the pipeline reads each classification. With the
   // UI disabled it's exactly cfg.dryRun (no override file touched). With the UI
@@ -358,6 +382,7 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     stopModelSync();
     await stopNotifier();
     await app.close();
+    stopRetention();
     assessments?.close();
   };
 }
