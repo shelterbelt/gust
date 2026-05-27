@@ -11,11 +11,11 @@ Tracks [`tasks/plan.md`](./plan.md) and [`docs/trainer-service/SPEC.md`](../docs
 - [x] `make test-py` green (150 passed), `ruff` clean; service boots (`/healthz`→200); lock/validation proven. **Awaiting human review before T4 wires routes.**
 
 ## Phase 2 — Core run path (headless)
-- [ ] **T4** Run routes: `POST /api/runs` (409 if active, 400 on bad VERSION), `GET /api/runs`, `GET /api/runs/{id}/log` + real async `make` adapter _(deps: T1,T2,T3)_
-- [ ] **T5** Run history persistence to the volume + boot reload + retention (last 20) _(deps: T4)_
+- [x] **T4** Run routes: `POST /api/runs` (409 if active, 400 on bad VERSION), `GET /api/runs`, `GET /api/runs/{id}` + `/log` + real async `make` adapter _(deps: T1,T2,T3)_ — 10 tests (9 routes + make-adapter smoke)
+- [x] **T5** Run history persistence to the volume + boot reload + retention (last 20, full logs) _(deps: T4)_ — 6 tests incl. survives-restart; wired via `GST_TRAINER_DATA_DIR`
 
-### ◻ Checkpoint B — Core value headless
-- [ ] Trigger→status→log via API; history survives restart. **Human review.**
+### ☑ Checkpoint B — Core value headless (reached 2026-05-26)
+- [x] Trigger→status→log via API; history survives restart. Full Py suite 165 green; ruff clean; boots with data_dir. **Awaiting human review before auth + UI.**
 
 ## Phase 3 — Auth + HUD (browser)
 - [ ] **T6** Auth port: Authlib Google OAuth + signed session + allowlist; real `require_session` replaces seam _(deps: T1)_
