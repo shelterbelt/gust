@@ -25,7 +25,7 @@ Tracks [`tasks/plan.md`](./plan.md) and [`docs/trainer-service/SPEC.md`](../docs
 - [x] Auto-tested: unauth→login redirect, sign-in→session→`/api` 200, live status/log polling. Boots on real-auth path (`/`→login, `/static/*`→200, `/auth/login`→Google). Full suite 178 green; ruff clean. **Manual live click-through needs real Google creds (operator). Awaiting human review.**
 
 ## Phase 4 — Scheduler + eval
-- [ ] **T8** APScheduler (`GST_TRAINER_SCHEDULE`) → `train+publish`; skip+log if active; eval read for HUD panel _(deps: T4,T7)_
+- [x] **T8** APScheduler (`GST_TRAINER_SCHEDULE`) → `train+publish`; skip+log if active; eval read (`GET /api/eval`) + HUD eval panel _(deps: T4,T7)_ — 8 tests; boots cleanly with schedule set. Follow-up: app logging config so APScheduler/scheduler INFO surfaces.
 
 ## Phase 5 — Containerize + cutover
 - [ ] **T9** `Dockerfile.trainer` CMD → serve app; `requirements.txt` deps; `docker-push-trainer` target _(deps: T1; finalize after T8)_
