@@ -1,11 +1,13 @@
 # Deploying with Suga + AWS
 
-How to run gmail-smart-tagging with the worker + ops HUD on **Suga** (a BYOC
-control plane; here it runs the container on Suga-managed infra), with
-model/config/eval artifacts in **S3** and training run **manually** from your
-machine (`make train && make publish`). GCP is used only for the Gmail API
-(OAuth) — no GCP infrastructure, and no cluster required. Automating the trainer
-on EKS/ECS is an optional appendix (§6a).
+How to run gmail-smart-tagging on **Suga** (a BYOC control plane; here it runs
+containers on Suga-managed infra) as **two independent services** — the worker +
+ops HUD (§5) and the trainer + training HUD (§5b) — with model/config/eval
+artifacts in **S3**. The two share only the S3 bucket: the trainer publishes
+`current.json` + `eval/latest.json`, the worker polls and hot-reloads. GCP is
+used only for the Gmail API (OAuth) — no GCP infrastructure, and no cluster
+required. You can still retrain manually from your machine (`make train &&
+make publish`, §6) instead of running the trainer service.
 
 Architecture and the decisions behind it are in
 [`cloud-migration/PROGRESS.md`](./cloud-migration/PROGRESS.md) (read the
@@ -13,18 +15,20 @@ Architecture and the decisions behind it are in
 superseded GCP design). For local / single-host Docker, see [`setup.md`](./setup.md).
 
 ```
- You (local): make train → publish (boto3) ──▶  s3://BUCKET/models/current.json ──poll(ETag)──▶  Worker + HUD
-                                                 s3://BUCKET/eval/latest.json     ──read──▶        (Suga service, 1 replica)
-                                                 s3://BUCKET/config/config.yml    ──read(boot)──▶
-   your AWS identity (S3 write)                                                    Worker ── poll history ──▶ Gmail
-                                                 scoped IAM user key (S3 read) ──▶ Worker state (cursor + deadletter)
-                                                                                  ──▶ Suga-managed volume at /app/data
+ Trainer service (Suga, 1 replica) ─ publish (boto3) ─▶ s3://BUCKET/models/current.json ─poll(ETag)─▶ Worker + HUD
+   HUD: trigger runs / self-schedule              s3://BUCKET/eval/latest.json    ──read──▶          (Suga service, 1 replica)
+   (or you, local: make train && make publish)    s3://BUCKET/config/config.yml   ──read(boot)──▶
+                                                                                   Worker ── poll history ──▶ Gmail
+   trainer write key (S3 write) ─▶                 worker read key (S3 read) ──▶   Worker state (cursor + deadletter)
+   trainer → Gmail (pull-data)                                                    ──▶ Suga volume at /app/data
 ```
 
-Transport is **polling** (no Pub/Sub, no watch-renewer). The worker reaches S3
-with a scoped read-only IAM **access key** (Suga runs it outside any cluster of
-yours, so IRSA isn't available to it); manual `make publish` writes with your
-own AWS identity.
+Transport is **polling** (no Pub/Sub, no watch-renewer). Each service reaches S3
+with its own scoped IAM **access key** (Suga runs them outside any cluster, so
+IRSA isn't available) — the worker read-only, the trainer write to `models/* +
+eval/*`. The trainer publishes `current.json`; the worker hot-reloads on the
+ETag change. (For manual retrains, `make publish` writes with your own AWS
+identity instead — §6.)
 
 Substitute throughout:
 
@@ -34,7 +38,8 @@ Substitute throughout:
 | `BUCKET` | S3 bucket name, e.g. `gst-artifacts` |
 | `AWS_REGION` | e.g. `us-east-1` |
 | `TAG` | image tag, e.g. a git SHA |
-| `HOST` | the Suga service's public hostname |
+| `HOST` | the worker service's public hostname |
+| `TRAINER_HOST` | the trainer service's public hostname (§5b) |
 
 ---
 
@@ -48,10 +53,10 @@ Substitute throughout:
   `GST_GMAIL_TOKEN` env var; local training reads `secrets/gmail-token.json`.
 - A working local `make verify`.
 
-> **Trainer = manual/local by default.** This guide retrains by running
-> `make train && make publish` from your machine (§6) — no cluster, no standing
-> infra. Automating it on EKS/ECS is an optional appendix (§6a); skip §6a and
-> you need no Kubernetes at all.
+> **Two ways to retrain.** Run the **trainer service** (§5b) — a second Suga
+> container with its own HUD that triggers runs and can self-schedule them — or
+> retrain **manually** from your machine (`make train && make publish`, §6). No
+> cluster either way. If you only ever retrain manually, skip §5b.
 
 ---
 
@@ -67,11 +72,17 @@ WORKER=ghcr.io/OWNER/gmail-smart-tagging-worker:TAG
 docker tag gmail-smart-tagging-worker:latest "$WORKER" && docker push "$WORKER"
 ```
 
-(The Python **trainer** image is only needed if you containerize/automate
-training in §6a. For manual retrains you run the trainer in your local venv.)
+If you'll run the trainer service (§5b), build + push its image too:
 
-If the GHCR worker package is private, give **Suga** registry credentials in its
-PaaS UI. (The EKS `imagePullSecret` for the trainer image is covered in §6a.)
+```bash
+make docker-push-trainer GHCR_OWNER=OWNER TAG=TAG   # buildx amd64 → GHCR
+```
+
+(For manual retrains only, you don't need the trainer image — run the pipeline
+in your local venv, §6.)
+
+If the GHCR packages are private, give **Suga** registry credentials in its
+PaaS UI.
 
 ---
 
@@ -122,17 +133,18 @@ You'll inject the key/secret into the Suga service in §5. It's read-only on one
 bucket, so a leak is low-blast-radius — but **rotate it periodically** (re-run
 `create-access-key`, update the Suga env, delete the old key).
 
-**Publishing (write `models/*` + `eval/*`)** — for manual retrains (§6) this is
-just *your own* AWS identity. If your CLI user is an admin you're already done;
-otherwise attach the trainer policy to your user:
+**Publishing (write `models/*` + `eval/*`)** — who holds this depends on how you
+retrain:
 
-```bash
-aws iam put-user-policy --user-name YOUR_CLI_USER \
-  --policy-name gst-publish --policy-document file://deploy/iam/trainer-policy.json
-```
+- **Trainer service (§5b):** a dedicated `gst-trainer` IAM user + write access
+  key, injected as the service's Suga env. Set up there.
+- **Manual retrains (§6):** just *your own* AWS identity. If your CLI user is an
+  admin you're already done; otherwise attach the trainer policy to your user:
 
-(If you later automate training on EKS/ECS — §6a — that policy attaches to an
-IRSA role or ECS task role instead, keylessly.)
+  ```bash
+  aws iam put-user-policy --user-name YOUR_CLI_USER \
+    --policy-name gst-publish --policy-document file://deploy/iam/trainer-policy.json
+  ```
 
 Gmail access is independent of AWS IAM — it uses the OAuth token below.
 
@@ -142,11 +154,10 @@ Gmail access is independent of AWS IAM — it uses the OAuth token below.
 
 - **Suga worker:** supply the OAuth token JSON as a *Sensitive* env var
   `GST_GMAIL_TOKEN`.
+- **Trainer service (§5b):** same — `GST_GMAIL_TOKEN` as a *Sensitive* env var
+  (used by `pull-data`).
 - **Local training (§6):** uses `secrets/gmail-token.json` directly (via
   `paths.secrets` in your local `config.yml`) — no extra setup.
-
-(If you automate training on EKS — §6a — the job reads the token from a
-`gst-gmail-token` Kubernetes Secret instead.)
 
 ---
 
@@ -175,9 +186,8 @@ Configure the long-running service in Suga:
   | `GST_GMAIL_TOKEN` | the OAuth token JSON (*Sensitive*) |
   | `GST_MODEL_POLL_SECONDS` | optional; model poll cadence (default 30s) |
 
-  Do **not** set `GST_TRAIN_CRONJOB` — the worker is outside your EKS cluster
-  and can't trigger Jobs via the k8s API, so the HUD shows eval metrics
-  (`GST_EVAL_URI`) but not a "Retrain now" button.
+  The worker's Training tab shows eval metrics (`GST_EVAL_URI`) only — triggering
+  retrains lives in the separate **trainer service** (§5b), not the worker.
 
 On boot the worker downloads config + model from S3, starts polling Gmail, and
 starts the model sync (polls `current.json`'s ETag → downloads → hot-reloads).
@@ -209,6 +219,70 @@ re-checked. Sign in at `https://HOST/`.
 
 ---
 
+## 5b. Deploy the Trainer service (optional)
+
+A second, independent Suga service: the **trainer HUD + API** (the
+`gmail-smart-tagging-trainer` image). From its HUD you trigger any pipeline step,
+the full `train`, `eval`, `publish`/promote, or one-click `train+publish`, and
+watch runs live; it can also self-schedule retrains. It shares nothing with the
+worker except the S3 bucket — it **writes** `models/current.json` +
+`eval/latest.json`, which the worker polls and hot-reloads. Skip this section if
+you only retrain manually (§6).
+
+- **Image:** the trainer image (or build `Dockerfile.trainer` from GitHub).
+- **Replicas:** `1` (single-writer run state).
+- **Resources:** size for the `fit`/`tune` peak — the container is idle most of
+  the time but needs the headroom to train. It stays running to serve the HUD.
+- **Volume:** a small Suga-managed volume mounted at `/app/runs` (run history +
+  full per-run logs, last 20 runs), pointed to by `GST_TRAINER_DATA_DIR`.
+- **Health check:** `GET /healthz` on port `8080` (unauthenticated).
+- **Public URL:** note the HTTPS hostname → `TRAINER_HOST`.
+
+**IAM — the trainer needs S3 *write*.** Give it a scoped access key
+(`deploy/iam/trainer-policy.json`, write `models/* eval/*`), injected as Suga
+*Sensitive* env. This is the publishing identity that, for manual retrains,
+would otherwise be your own CLI user (§3).
+
+```bash
+aws iam create-user --user-name gst-trainer
+aws iam put-user-policy --user-name gst-trainer \
+  --policy-name gst-trainer-write --policy-document file://deploy/iam/trainer-policy.json
+aws iam create-access-key --user-name gst-trainer   # capture key + secret
+```
+
+**Google sign-in:** the HUD shells out to `make`, so it's locked behind the same
+Google-OAuth allowlist as the worker. **Reuse the worker's Web client** — just
+add `https://TRAINER_HOST/auth/callback` as a second authorized redirect URI.
+
+> ⚠️ The allowlist is **fail-closed**: an empty `GST_TRAINER_UI_ALLOWED_EMAILS`
+> denies everyone. You **must** set it (unlike the worker, which defaults to the
+> watched account).
+
+**Env:**
+
+| Var | Value |
+|-----|-------|
+| `GST_TRAINER_UI_PUBLIC_URL` | `https://TRAINER_HOST` (origin; `/auth/callback` derived) |
+| `GST_TRAINER_UI_OAUTH_CLIENT_ID` | the Web client id (may reuse the worker's) |
+| `GST_TRAINER_UI_OAUTH_CLIENT_SECRET` | the Web client secret (*Sensitive*) |
+| `GST_TRAINER_UI_SESSION_SECRET` | ≥32-char random string (*Sensitive*) |
+| `GST_TRAINER_UI_ALLOWED_EMAILS` | **required** CSV allowlist (fail-closed) |
+| `GST_GMAIL_TOKEN` | OAuth token JSON for `pull-data` (*Sensitive*) |
+| `AWS_ACCESS_KEY_ID` / `_SECRET` | the gst-trainer write key (*Sensitive*) |
+| `AWS_REGION` | `AWS_REGION` |
+| `GST_ARTIFACTS_BUCKET` | `BUCKET` (publish target) |
+| `GST_TRAINER_DATA_DIR` | `/app/runs` (run history volume) |
+| `GST_TRAINER_SCHEDULE` | optional cron (e.g. `0 3 * * 0`); unset = manual-only |
+
+Sign in at `https://TRAINER_HOST/`. With `GST_TRAINER_SCHEDULE` set, a scheduled
+tick runs `train+publish` unless a run is already active (then it's skipped +
+logged).
+
+> **Egress:** the trainer calls `googleapis.com` (Gmail pull + OAuth) and the S3
+> endpoint. If Suga sandboxes outbound traffic, allowlist those.
+
+---
+
 ## 6. Retrain (manual)
 
 No cluster needed — retrain from your machine (or any box with the repo + a
@@ -227,23 +301,13 @@ make publish VERSION="$V"    # upload model-v$V.json + current.json + eval/lates
 ```
 
 `make publish` overwrites `current.json` (promotes the model) and uploads
-`eval/latest.json` (the HUD's Training tab reads it). Each run also keeps a
-versioned `models/model-v$V.json` in the bucket.
+`eval/latest.json` (the worker HUD's Training tab + the trainer HUD read it).
+Each run also keeps a versioned `models/model-v$V.json` in the bucket.
 
-### 6a. Optional: automate it (EKS / ECS)
-
-If you later want hands-off weekly retrains, the trainer image + scheduler live
-in [`deploy/`](../deploy/):
-
-- **EKS CronJob** — `deploy/cron-train.yaml` (GHCR image, IRSA → S3 write). Push
-  the trainer image (§1), give the publishing policy to an IRSA role instead of
-  your CLI user (§3), store the Gmail token as the `gst-gmail-token` Secret (§4),
-  then `kubectl apply -f deploy/cron-train.yaml`. ⚠️ A cluster is ~$100/mo idle
-  for a weekly job — see PROGRESS.md for the cost discussion.
-- **ECS Scheduled Task (Fargate)** — pay-per-run; not yet scaffolded here.
-
-`deploy/rbac-trainer-trigger.yaml` applies only if the *worker* also runs
-in-cluster (see its header); on Suga it does not.
+> For hands-off retrains, run the **trainer service** (§5b) and set
+> `GST_TRAINER_SCHEDULE` instead of running this by hand. (The earlier EKS/ECS
+> CronJob path is gone — a cluster cost ~$100/mo idle for a weekly job; the
+> always-on trainer service replaces it.)
 
 ---
 
@@ -251,11 +315,15 @@ in-cluster (see its header); on Suga it does not.
 
 ```bash
 # Worker + HUD healthy (Suga public URL)
-curl -s https://HOST/healthz        # expect 200 + model version
+curl -s https://HOST/healthz            # expect 200 + model version
 
-# Publish a model, then watch the worker hot-reload within the poll interval
+# Trainer service healthy (if deployed, §5b)
+curl -s https://TRAINER_HOST/healthz    # expect 200; /api/runs → 401 (auth)
+
+# Publish a model, then watch the worker hot-reload within the poll interval.
+# Either click train+publish in the trainer HUD, or run it manually:
 make publish VERSION="$(date +%Y%m%d)"   # → new current.json in S3
-# tail the Suga service logs: expect a "synced model from S3" reload at the new ETag
+# tail the worker's Suga logs: expect a "synced model from S3" reload at the new ETag
 ```
 
 Send yourself a test email and confirm labels are applied (set `dryRun: false`
@@ -272,7 +340,11 @@ you trust).
   hot-reloads — no restart.
 - **Rotate the worker's AWS key:** `aws iam create-access-key`, update the Suga
   *Sensitive* env vars, then delete the old key.
-- **Rotate the Gmail token:** update the worker's `GST_GMAIL_TOKEN` env var (and
-  your local `secrets/gmail-token.json`); restart the worker.
+- **Rotate the Gmail token:** update the worker's (and trainer's, §5b)
+  `GST_GMAIL_TOKEN` env var (and your local `secrets/gmail-token.json`); restart.
 - **Inspect the deadletter queue:** `/app/data/state/deadletter.jsonl` on the
   worker volume — or the HUD's Deadletter tab.
+- **Retrain:** trainer HUD (§5b) — trigger a run, or set `GST_TRAINER_SCHEDULE`
+  for hands-off retrains — or `make train && make publish` locally (§6).
+- **Rotate the trainer's AWS write key:** `aws iam create-access-key` for
+  `gst-trainer`, update its Suga *Sensitive* env, delete the old key.

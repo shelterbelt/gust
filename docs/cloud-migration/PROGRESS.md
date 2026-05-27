@@ -2,6 +2,15 @@
 
 Companion to [`PLAN.md`](./PLAN.md). This is the living status; update it as work lands.
 
+> **Superseded re: training (2026-05-27).** The trainer is no longer a manual/
+> EKS-CronJob batch job. It's now a standalone **trainer service** (FastAPI HUD +
+> API) deployed as a second Suga container — see [`docs/trainer-service/`](../trainer-service/SPEC.md)
+> and §5b of [`deploy-suga-aws.md`](../deploy-suga-aws.md). The k8s control path
+> (`trainerControl.ts`, `cron-train.yaml`, `rbac-trainer-trigger.yaml`,
+> `GST_TRAIN_CRONJOB`, `@kubernetes/client-node`) has been removed; the worker
+> keeps eval display only. The notes below about the EKS CronJob + HUD trigger
+> are historical.
+
 - **Branch:** `feat/initial-implementation`. Tasks 1–5 are committed (`5e76f43` token-via-env, `20d985f` cloud WIP). Tasks 6–7 + the poll-interval wiring are uncommitted in the working tree.
 - **Last verified:** 2026-05-22 — `make verify` green: **122 TS tests (17 files), 103 Python tests, eslint + tsc clean**. `npm run build:prod` emits `dist/main.js` + `dist/cli/watch.js` with no test code.
 - **Test baseline before this work:** 106 TS / 99 Python (so +16 TS, +4 Python added here).

@@ -265,9 +265,9 @@ running Docker, or any host where you'd rather not install Node and Python
 locally.
 
 > **Deploying with Suga + AWS?** The combined image is for local dev and
-> single-host runs. The cloud topology uses two slimmer images
-> (`Dockerfile.worker`, `Dockerfile.trainer`) plus an EKS trainer CronJob and
-> an S3 bucket for config/model/eval. See [`deploy-suga-aws.md`](./deploy-suga-aws.md).
+> single-host runs. The cloud topology runs two services from two images
+> (`Dockerfile.worker`, `Dockerfile.trainer`) plus an S3 bucket for
+> config/model/eval. See [`deploy-suga-aws.md`](./deploy-suga-aws.md).
 
 ### Build
 
@@ -465,12 +465,12 @@ Uncomment the `GST_UI_*` block in `docker-compose.yml` (or pass them via an
 
 ### Training control
 
-The "Retrain now" button + run status are **in-cluster only** (the worker creates
-a Job from the trainer CronJob via the k8s API), configured via `GST_TRAIN_*`.
-Eval metrics display independently from an `s3://`/object URI (`GST_EVAL_URI`) —
-so the Suga worker shows metrics without the trigger. See
-[`deploy-suga-aws.md`](./deploy-suga-aws.md). Unconfigured, the Training tab
-shows "not enabled"; everything else works.
+The worker's Training tab is **display-only**: it shows the promoted model's eval
+metrics, read from an `s3://`/object URI (`GST_EVAL_URI`). Triggering retrains
+lives in the standalone **trainer service** (its own HUD), not the worker — see
+[`docs/trainer-service/`](./trainer-service/SPEC.md) and §5b of
+[`deploy-suga-aws.md`](./deploy-suga-aws.md). With `GST_EVAL_URI` unset, the tab
+shows no metrics; everything else works.
 
 ## Troubleshooting
 

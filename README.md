@@ -48,7 +48,7 @@ npm start                    # worker (dryRun: true until you trust it)
 ## Deployment
 
 - **Single host (bare-metal / Docker / AWS):** [`docs/setup.md`](docs/setup.md).
-- **Suga + AWS (worker + HUD on Suga, trainer as an EKS CronJob, S3 artifacts):**
+- **Suga + AWS (worker + HUD and trainer + HUD as two Suga services, S3 artifacts):**
   [`docs/deploy-suga-aws.md`](docs/deploy-suga-aws.md).
 
 ## Operations web UI (optional)
