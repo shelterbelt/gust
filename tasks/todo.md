@@ -18,11 +18,11 @@ Tracks [`tasks/plan.md`](./plan.md) and [`docs/trainer-service/SPEC.md`](../docs
 - [x] Trigger→status→log via API; history survives restart. Full Py suite 165 green; ruff clean; boots with data_dir. **Awaiting human review before auth + UI.**
 
 ## Phase 3 — Auth + HUD (browser)
-- [ ] **T6** Auth port: Authlib Google OAuth + signed session + allowlist; real `require_session` replaces seam _(deps: T1)_
-- [ ] **T7** HUD (Jinja2 + vanilla JS): per-step / train / eval / publish / train+publish buttons, VERSION field, live run+log panel, eval panel _(deps: T4,T6)_
+- [x] **T6** Auth port: Authlib Google OAuth + signed session + allowlist (fail-closed); real `require_session` replaces seam; create_app secure-by-default _(deps: T1)_ — 14 tests
+- [x] **T7** HUD (Jinja2 + vanilla JS): per-op buttons (from OPERATIONS), VERSION field, live run+log panel, recent-runs list _(deps: T4,T6)_ — 2 tests; eval panel deferred to T8 (with its eval read)
 
-### ◻ Checkpoint C — Full browser flow
-- [ ] Sign-in → trigger → live status/log end-to-end in a browser. **Human review.**
+### ☑ Checkpoint C — Full browser flow (reached 2026-05-26)
+- [x] Auto-tested: unauth→login redirect, sign-in→session→`/api` 200, live status/log polling. Boots on real-auth path (`/`→login, `/static/*`→200, `/auth/login`→Google). Full suite 178 green; ruff clean. **Manual live click-through needs real Google creds (operator). Awaiting human review.**
 
 ## Phase 4 — Scheduler + eval
 - [ ] **T8** APScheduler (`GST_TRAINER_SCHEDULE`) → `train+publish`; skip+log if active; eval read for HUD panel _(deps: T4,T7)_
