@@ -8,7 +8,17 @@ from .config import Settings
 
 
 def main() -> None:
+    import logging
+
     import uvicorn
+
+    # Root logging at INFO so APScheduler + the scheduler ("trainer.scheduler")
+    # surface scheduled-retrain activity. uvicorn leaves the root logger alone
+    # (it only configures its own loggers), so this handler persists.
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
 
     settings = Settings.from_env()
     uvicorn.run(create_app(settings), host="0.0.0.0", port=settings.port)
