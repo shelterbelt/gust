@@ -19,4 +19,17 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Trainer HUD: vanilla browser JS served statically (not part of the TS build).
+    files: ["training/service/static/**/*.js"],
+    languageOptions: {
+      globals: {
+        window: "readonly",
+        document: "readonly",
+        fetch: "readonly",
+        setInterval: "readonly",
+        clearInterval: "readonly",
+      },
+    },
+  },
 );

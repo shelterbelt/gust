@@ -202,39 +202,15 @@ export async function setDryRun(dryRun: boolean): Promise<{ dryRun: boolean }> {
   return (await res.json()) as { dryRun: boolean };
 }
 
-// --- Training control -------------------------------------------------------
-
-export interface TrainingRun {
-  name: string;
-  active: boolean;
-  succeeded: boolean;
-  failed: boolean;
-  startTime: string | null;
-  completionTime: string | null;
-}
+// --- Training eval display --------------------------------------------------
+// The worker only displays the promoted model's metrics (read from S3). The
+// trainer service owns training control; there is no /api/training/run here.
 
 export interface EvalMetrics {
   model_version?: number;
   micro_f1?: number;
   macro_f1?: number;
   [key: string]: unknown;
-}
-
-/** Thrown when the training routes aren't registered (training not configured). */
-export class TrainingDisabledError extends Error {
-  constructor() {
-    super("training control is not enabled");
-    this.name = "TrainingDisabledError";
-  }
-}
-
-export async function fetchTrainingStatus(): Promise<TrainingRun[]> {
-  const res = await fetch("/api/training/status", { credentials: "include" });
-  if (res.status === 401) throw new UnauthorizedError();
-  if (res.status === 404) throw new TrainingDisabledError();
-  if (!res.ok) throw new Error(`/api/training/status failed: ${res.status}`);
-  const { runs } = (await res.json()) as { runs: TrainingRun[] };
-  return runs;
 }
 
 export async function fetchEval(): Promise<EvalMetrics | null> {
@@ -244,12 +220,4 @@ export async function fetchEval(): Promise<EvalMetrics | null> {
   if (!res.ok) throw new Error(`/api/training/eval failed: ${res.status}`);
   const { eval: metrics } = (await res.json()) as { eval: EvalMetrics | null };
   return metrics;
-}
-
-export async function runTraining(): Promise<{ name: string }> {
-  const res = await fetch("/api/training/run", { method: "POST", credentials: "include" });
-  if (res.status === 401) throw new UnauthorizedError();
-  if (res.status === 409) throw new Error("A training run is already active.");
-  if (!res.ok) throw new Error(`/api/training/run failed: ${res.status}`);
-  return (await res.json()) as { name: string };
 }

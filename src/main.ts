@@ -50,9 +50,8 @@ import { registerLabelsRoutes } from "./ui/routes/labels.js";
 import { registerMessagesRoutes } from "./ui/routes/messages.js";
 import { registerOpsRoutes } from "./ui/routes/ops.js";
 import { registerSettingsRoutes } from "./ui/routes/settings.js";
-import { registerEvalRoutes, registerTrainingControlRoutes } from "./ui/routes/training.js";
+import { registerEvalRoutes } from "./ui/routes/training.js";
 import { readEval } from "./ui/training/eval.js";
-import { createKubeBatch, TrainerControlImpl } from "./ui/training/trainerControl.js";
 
 /** Location of the built SPA. Defaults to ../web/dist relative to this module. */
 function resolveUiDistDir(): string {
@@ -337,32 +336,14 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
       guard,
     );
 
-    // Eval display and the training trigger mount independently. Eval metrics
-    // come from an s3:// object URI and need no cluster — the Suga
-    // worker shows S3-published metrics while training runs elsewhere (an EKS
-    // CronJob). The trigger needs in-cluster k8s + a CronJob to clone from; on
-    // failure (e.g. not in-cluster) we skip its routes rather than crash boot,
-    // and the UI's Training tab shows "not enabled". RBAC:
-    // deploy/rbac-trainer-trigger.yaml.
+    // Eval display: the worker shows the promoted model's metrics, read from the
+    // S3 eval artifact (GST_EVAL_URI). Training itself runs in the standalone
+    // trainer service (see docs/trainer-service/), which publishes current.json
+    // + eval/latest.json; the worker hot-reloads the model and reads these here.
     const evalUri = process.env.GST_EVAL_URI;
     if (isObjectUri(evalUri)) {
       registerEvalRoutes(app, { readEval: () => readEval(evalUri) }, guard);
       logger.info({ evalUri }, "eval display enabled");
-    }
-
-    const trainCronjob = process.env.GST_TRAIN_CRONJOB;
-    if (trainCronjob) {
-      try {
-        const namespace = process.env.GST_K8S_NAMESPACE ?? "default";
-        const control = new TrainerControlImpl(createKubeBatch(namespace), trainCronjob);
-        registerTrainingControlRoutes(app, { control }, guard);
-        logger.info({ trainCronjob, namespace }, "training control enabled");
-      } catch (err) {
-        logger.warn(
-          { err: (err as Error).message },
-          "training control unavailable; skipping its routes",
-        );
-      }
     }
 
     await mountUi(app, { distDir: resolveUiDistDir() });
