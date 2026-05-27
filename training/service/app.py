@@ -23,10 +23,12 @@ from pydantic import BaseModel
 
 from .auth import OAuthClient, make_require_session, register_auth
 from .config import Settings
+from .eval_read import make_eval_reader
 from .history import RunHistory
 from .make_runner import create_make_spawn
 from .operations import OPERATIONS, UnknownOperationError, validate_version
 from .runs import Run, RunActiveError, RunManager
+from .scheduler import create_scheduler
 
 _HERE = Path(__file__).resolve().parent
 _TEMPLATES = Jinja2Templates(directory=str(_HERE / "templates"))
@@ -57,11 +59,13 @@ def create_app(
     require_session: Guard | None = None,
     runs: RunManager | None = None,
     oauth: OAuthClient | None = None,
+    read_eval: Callable[[], dict | None] | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if runs is None:
         history = RunHistory(settings.data_dir) if settings.data_dir else None
         runs = RunManager(create_make_spawn(), history=history)
+    read_eval = read_eval or make_eval_reader()
 
     app = FastAPI(title="gmail-smart-tagging trainer")
 
@@ -113,6 +117,23 @@ def create_app(
         if log is None:
             raise HTTPException(status_code=404, detail="run not found")
         return {"log": log}
+
+    @app.get("/api/eval", dependencies=[Depends(require_session)])
+    async def get_eval() -> dict[str, object | None]:
+        return {"eval": read_eval()}
+
+    # Self-scheduler (hands-off retrains). Inert unless GST_TRAINER_SCHEDULE is set.
+    scheduler = create_scheduler(runs, settings.schedule)
+    app.state.scheduler = scheduler
+    if scheduler is not None:
+
+        @app.on_event("startup")
+        async def _start_scheduler() -> None:
+            scheduler.start()
+
+        @app.on_event("shutdown")
+        async def _stop_scheduler() -> None:
+            scheduler.shutdown(wait=False)
 
     app.mount("/static", StaticFiles(directory=str(_HERE / "static")), name="static")
 

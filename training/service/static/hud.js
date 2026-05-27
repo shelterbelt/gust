@@ -85,6 +85,22 @@ async function refreshLog() {
   }
 }
 
+async function refreshEval() {
+  const res = await api("/api/eval");
+  if (!res.ok) return;
+  const { eval: ev } = await res.json();
+  const el = $("#eval");
+  if (!ev) {
+    el.textContent = "No eval metrics yet.";
+    return;
+  }
+  el.innerHTML =
+    `<div>model <strong>v${ev.version}</strong></div>` +
+    `<div>micro-F1 <strong>${ev.micro_f1.toFixed(3)}</strong></div>` +
+    `<div>macro-F1 <strong>${ev.macro_f1.toFixed(3)}</strong></div>` +
+    `<div>train/test ${ev.n_train}/${ev.n_test}</div>`;
+}
+
 async function refresh() {
   const res = await api("/api/runs");
   if (!res.ok) return;
@@ -92,6 +108,7 @@ async function refresh() {
   renderActive(runs);
   renderRuns(runs);
   await refreshLog();
+  await refreshEval();
 }
 
 function init() {

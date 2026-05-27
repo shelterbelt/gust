@@ -36,9 +36,13 @@ async def _blocking_spawn(target: str, version: str, sink) -> int:
     return 0
 
 
-def _client(runs: RunManager) -> TestClient:
+def _client(runs: RunManager, read_eval=None) -> TestClient:
     # Route behaviour, not auth: inject the permissive guard seam.
-    return TestClient(create_app(SETTINGS, runs=runs, require_session=allow_dev_session))
+    return TestClient(
+        create_app(
+            SETTINGS, runs=runs, require_session=allow_dev_session, read_eval=read_eval
+        )
+    )
 
 
 def _wait_for_status(client: TestClient, run_id: str, target: str, tries: int = 100) -> dict:
@@ -122,3 +126,14 @@ def test_get_unknown_run_returns_404() -> None:
     with _client(RunManager(_instant_spawn(0))) as client:
         assert client.get("/api/runs/nope").status_code == 404
         assert client.get("/api/runs/nope/log").status_code == 404
+
+
+def test_eval_route_returns_metrics() -> None:
+    metrics = {"version": 5, "micro_f1": 0.9, "macro_f1": 0.5}
+    with _client(RunManager(_instant_spawn(0)), read_eval=lambda: metrics) as client:
+        assert client.get("/api/eval").json()["eval"] == metrics
+
+
+def test_eval_route_returns_null_when_no_eval() -> None:
+    with _client(RunManager(_instant_spawn(0)), read_eval=lambda: None) as client:
+        assert client.get("/api/eval").json()["eval"] is None
