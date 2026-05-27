@@ -16,7 +16,7 @@ import time
 
 from fastapi.testclient import TestClient
 
-from training.service.app import create_app
+from training.service.app import allow_dev_session, create_app
 from training.service.config import Settings
 from training.service.runs import RunManager
 
@@ -37,7 +37,8 @@ async def _blocking_spawn(target: str, version: str, sink) -> int:
 
 
 def _client(runs: RunManager) -> TestClient:
-    return TestClient(create_app(SETTINGS, runs=runs))
+    # Route behaviour, not auth: inject the permissive guard seam.
+    return TestClient(create_app(SETTINGS, runs=runs, require_session=allow_dev_session))
 
 
 def _wait_for_status(client: TestClient, run_id: str, target: str, tries: int = 100) -> dict:

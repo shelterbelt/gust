@@ -16,19 +16,21 @@ from dataclasses import asdict
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
+from .auth import OAuthClient, make_require_session, register_auth
 from .config import Settings
 from .history import RunHistory
 from .make_runner import create_make_spawn
 from .operations import UnknownOperationError, validate_version
 from .runs import Run, RunActiveError, RunManager
 
-# A resolved session identity (just the email today); shape grows with auth (T6).
+# A resolved session identity (just the email today).
 Session = dict[str, str]
 Guard = Callable[..., Awaitable[Session] | Session]
 
 
 async def allow_dev_session() -> Session:
-    """Permissive guard seam — every request passes. Replaced by real auth in T6."""
+    """Permissive guard — bypasses auth. Only for tests that aren't exercising auth;
+    production code leaves `require_session` unset so real Google-OAuth is wired."""
     return {"email": "dev@localhost"}
 
 
@@ -44,8 +46,9 @@ def _run_dict(run: Run) -> dict[str, object]:
 def create_app(
     settings: Settings | None = None,
     *,
-    require_session: Guard = allow_dev_session,
+    require_session: Guard | None = None,
     runs: RunManager | None = None,
+    oauth: OAuthClient | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if runs is None:
@@ -53,6 +56,14 @@ def create_app(
         runs = RunManager(create_make_spawn(), history=history)
 
     app = FastAPI(title="gmail-smart-tagging trainer")
+
+    # Secure by default: with no guard supplied, wire real Google-OAuth auth and
+    # guard /api with the session. Tests that aren't exercising auth pass an
+    # explicit `require_session` (e.g. allow_dev_session) to skip the OAuth setup.
+    if require_session is None:
+        register_auth(app, settings, oauth=oauth)
+        require_session = make_require_session(settings)
+
     app.state.settings = settings
     app.state.require_session = require_session
     app.state.runs = runs
