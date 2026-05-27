@@ -3,7 +3,7 @@
 Tracks [`tasks/plan.md`](./plan.md) and [`docs/trainer-service/SPEC.md`](../docs/trainer-service/SPEC.md). Check off as completed.
 
 ## Phase 1 — Foundation
-- [ ] **T1** Service skeleton + `config.py` + `require_session` guard seam + `/healthz` + `make trainer-serve` _(deps: none)_
+- [x] **T1** Service skeleton + `config.py` + `require_session` guard seam + `/healthz` + `make trainer-serve` _(deps: none)_ — 12 tests; `make trainer-serve` boots, `/healthz`→200; ruff clean; full Py suite 117 green
 - [ ] **T2** `operations.py` — op→make-target allowlist + `validate_version` _(deps: none)_
 - [ ] **T3** `RunManager` — single-active lock + injected spawn + log capture + chain-stops-on-failure _(deps: none)_
 
