@@ -28,12 +28,12 @@ Tracks [`tasks/plan.md`](./plan.md) and [`docs/trainer-service/SPEC.md`](../docs
 - [x] **T8** APScheduler (`GST_TRAINER_SCHEDULE`) → `train+publish`; skip+log if active; eval read (`GET /api/eval`) + HUD eval panel _(deps: T4,T7)_ — 8 tests; boots cleanly with schedule set. Follow-up: app logging config so APScheduler/scheduler INFO surfaces.
 
 ## Phase 5 — Containerize + cutover
-- [ ] **T9** `Dockerfile.trainer` CMD → serve app; `requirements.txt` deps; `docker-push-trainer` target _(deps: T1; finalize after T8)_
-- [ ] **T10** Remove k8s control path (TS side): `trainerControl.ts`+test, `registerTrainingControlRoutes`, `main.ts` gate, `@kubernetes/client-node`, `cron-train.yaml`, `rbac-trainer-trigger.yaml`; keep eval display _(deps: none — parallelizable)_
-- [ ] **T11** Docs: `deploy-suga-aws.md` Trainer section + §5/§6/§6a updates; `PROGRESS.md` note _(deps: T9,T10)_
+- [x] **T9** `Dockerfile.trainer` CMD → serve app; `docker-push-trainer` target _(deps: T1)_ — amd64 image builds; container serves /healthz 200, /api/runs 401, /static 200, make+deps inside. (deps already in requirements across T1/T6/T7/T8)
+- [x] **T10** Removed k8s control path: `trainerControl.ts`+test, `registerTrainingControlRoutes`, `main.ts` gate, `@kubernetes/client-node`, `cron-train.yaml`, `rbac-trainer-trigger.yaml`; **also** the web Training tab's trigger + `runTraining`/`fetchTrainingStatus`. Kept eval display _(deps: none)_ — make verify green
+- [x] **T11** Docs: `deploy-suga-aws.md` §5b + intro/diagram/§0/§1/§3/§4/§6 reframe, §6a removed; README + setup.md + PROGRESS.md updated _(deps: T9,T10)_
 
-### ◻ Checkpoint D — Complete
-- [ ] `make verify` green (TS + Py); all SPEC success criteria met; image serves; k8s path gone. **Human review → ship.**
+### ☑ Checkpoint D — Complete (reached 2026-05-27)
+- [x] `make verify` green (TS 264 / Python 186); image builds + serves; k8s path gone; eval display intact. **Awaiting final human review → ship.**
 
 ## Resolved decisions
 - HUD = server-rendered Jinja2 + vanilla JS (no Node in the Python image).
