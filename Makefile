@@ -11,7 +11,7 @@ RUFF := $(VENV)/bin/ruff
 VERSION ?= 1
 
 .PHONY: help install verify test test-ts test-py lint lint-ts lint-py typecheck clean \
-        pull-data prepare fit tune export train eval
+        pull-data prepare fit tune export train eval trainer-serve
 
 help:
 	@echo "Targets:"
@@ -30,6 +30,7 @@ help:
 	@echo "  export     write models/model-v\$$(VERSION).json"
 	@echo "  train      end-to-end: pull-data -> prepare -> fit -> tune -> export"
 	@echo "  eval       print micro/macro F1 + top/bottom 10 labels"
+	@echo "  trainer-serve  run the trainer service (HUD + API) locally"
 	@echo ""
 	@echo "Docker:"
 	@echo "  docker-build        build gmail-smart-tagging:latest (local dev)"
@@ -101,6 +102,11 @@ train: pull-data prepare fit tune export
 
 eval: $(PYTEST)
 	$(PYTHON) -m training.eval --version $(VERSION)
+
+# Run the trainer service (HUD + API) locally. Reads GST_TRAINER_* env (at least
+# GST_TRAINER_UI_SESSION_SECRET). In deploy it's the container's default command.
+trainer-serve: $(PYTEST)
+	$(PYTHON) -m training.service
 
 clean:
 	rm -rf dist node_modules .venv .pytest_cache .ruff_cache
