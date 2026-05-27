@@ -17,6 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
 from .config import Settings
+from .history import RunHistory
 from .make_runner import create_make_spawn
 from .operations import UnknownOperationError, validate_version
 from .runs import Run, RunActiveError, RunManager
@@ -47,7 +48,9 @@ def create_app(
     runs: RunManager | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
-    runs = runs or RunManager(create_make_spawn())
+    if runs is None:
+        history = RunHistory(settings.data_dir) if settings.data_dir else None
+        runs = RunManager(create_make_spawn(), history=history)
 
     app = FastAPI(title="gmail-smart-tagging trainer")
     app.state.settings = settings

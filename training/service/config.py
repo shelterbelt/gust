@@ -33,6 +33,7 @@ class Settings:
     allowed_emails: tuple[str, ...] = ()
     artifacts_bucket: str | None = None
     schedule: str | None = None
+    data_dir: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -58,6 +59,7 @@ class Settings:
             allowed_emails=_parse_emails(env.get("GST_TRAINER_UI_ALLOWED_EMAILS")),
             artifacts_bucket=_clean(env.get("GST_ARTIFACTS_BUCKET")),
             schedule=_clean(env.get("GST_TRAINER_SCHEDULE")),
+            data_dir=_clean(env.get("GST_TRAINER_DATA_DIR")),
         )
 
 

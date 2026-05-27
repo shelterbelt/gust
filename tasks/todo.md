@@ -40,6 +40,7 @@ Tracks [`tasks/plan.md`](./plan.md) and [`docs/trainer-service/SPEC.md`](../docs
 - Scheduler collision = skip + log (no queue).
 - Log retention = keep last 20 runs, prune older.
 - OAuth = reuse the Worker's Google client; add the Trainer redirect URI.
+- History scope = persist **full** per-run logs (one file per run), capped at last 20.
 
-## Open questions (need an answer before/at the relevant task)
-1. **T5** — persist full per-run logs, or index + tail only? _(decide at T5)_
+## Open questions
+_(none outstanding)_

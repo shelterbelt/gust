@@ -55,6 +55,11 @@ class TestSettingsFromEnv:
         assert settings.oauth_client_secret is None
         assert settings.artifacts_bucket is None
         assert settings.schedule is None
+        assert settings.data_dir is None
+
+    def test_parses_data_dir(self) -> None:
+        settings = Settings.from_env({**VALID, "GST_TRAINER_DATA_DIR": "/app/runs"})
+        assert settings.data_dir == "/app/runs"
 
     def test_carries_optional_fields_through(self) -> None:
         settings = Settings.from_env(

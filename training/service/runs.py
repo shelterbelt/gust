@@ -17,6 +17,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Protocol
 
 from .operations import resolve
 
@@ -69,15 +70,49 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+class HistorySink(Protocol):
+    """The slice of RunHistory that RunManager needs (structural — no import back)."""
+
+    keep: int
+
+    def save(self, run: Run, log: str) -> None: ...
+
+    def load(self) -> list[tuple[Run, str]]: ...
+
+
 class RunManager:
-    def __init__(self, spawn: Spawn, *, now: Callable[[], datetime] = _utcnow) -> None:
+    def __init__(
+        self,
+        spawn: Spawn,
+        *,
+        now: Callable[[], datetime] = _utcnow,
+        history: HistorySink | None = None,
+    ) -> None:
         self._spawn = spawn
         self._now = now
+        self._history = history
+        self._keep = history.keep if history is not None else None
         self._runs: dict[str, _RunState] = {}
         self._order: list[str] = []  # insertion order, oldest first
         self._active_id: str | None = None
         self._seq = 0
         self._task: asyncio.Task[None] | None = None
+        if history is not None:
+            self._seed_from(history)
+
+    def _seed_from(self, history: HistorySink) -> None:
+        for run, log in history.load():
+            self._runs[run.id] = _RunState(
+                id=run.id,
+                operation=run.operation,
+                version=run.version,
+                status=run.status,
+                started_at=run.started_at,
+                finished_at=run.finished_at,
+                lines=log.split("\n") if log else [],
+            )
+            self._order.append(run.id)
+        self._seq = len(self._order)
 
     @property
     def active(self) -> bool:
@@ -143,3 +178,13 @@ class RunManager:
         finally:
             state.finished_at = self._now().isoformat()
             self._active_id = None
+            if self._history is not None:
+                self._history.save(state.snapshot(), "\n".join(state.lines))
+                self._prune()
+
+    def _prune(self) -> None:
+        if self._keep is None:
+            return
+        while len(self._order) > self._keep:
+            evicted = self._order.pop(0)
+            self._runs.pop(evicted, None)
