@@ -4,11 +4,11 @@ Tracks [`tasks/plan.md`](./plan.md) and [`docs/trainer-service/SPEC.md`](../docs
 
 ## Phase 1 — Foundation
 - [x] **T1** Service skeleton + `config.py` + `require_session` guard seam + `/healthz` + `make trainer-serve` _(deps: none)_ — 12 tests; `make trainer-serve` boots, `/healthz`→200; ruff clean; full Py suite 117 green
-- [ ] **T2** `operations.py` — op→make-target allowlist + `validate_version` _(deps: none)_
-- [ ] **T3** `RunManager` — single-active lock + injected spawn + log capture + chain-stops-on-failure _(deps: none)_
+- [x] **T2** `operations.py` — op→make-target allowlist + `validate_version` _(deps: none)_ — 25 tests; injection-shaped inputs rejected
+- [x] **T3** `RunManager` — single-active lock + injected spawn + log capture + chain-stops-on-failure _(deps: none)_ — 8 tests; lifecycle driven without a real process
 
-### ◻ Checkpoint A — Foundation
-- [ ] `make test-py` green, `ruff` clean; service boots; lock/validation proven. **Human review.**
+### ☑ Checkpoint A — Foundation (reached 2026-05-26)
+- [x] `make test-py` green (150 passed), `ruff` clean; service boots (`/healthz`→200); lock/validation proven. **Awaiting human review before T4 wires routes.**
 
 ## Phase 2 — Core run path (headless)
 - [ ] **T4** Run routes: `POST /api/runs` (409 if active, 400 on bad VERSION), `GET /api/runs`, `GET /api/runs/{id}/log` + real async `make` adapter _(deps: T1,T2,T3)_
