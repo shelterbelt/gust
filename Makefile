@@ -114,13 +114,14 @@ clean:
 
 # ---- Docker -------------------------------------------------------------
 
-.PHONY: docker-build docker-build-worker docker-build-trainer docker-push-worker docker-up docker-down docker-logs docker-verify docker-train docker-shell
+.PHONY: docker-build docker-build-worker docker-build-trainer docker-push-worker docker-push-trainer docker-up docker-down docker-logs docker-verify docker-train docker-shell
 
-# GHCR coordinates for the deployed worker image. Override on the command line:
+# GHCR coordinates for the deployed images. Override on the command line:
 #   make docker-push-worker GHCR_OWNER=you TAG=v1
 GHCR_OWNER ?= shelterbelt
 TAG ?= latest
 WORKER_IMAGE := ghcr.io/$(GHCR_OWNER)/gmail-smart-tagging-worker:$(TAG)
+TRAINER_IMAGE := ghcr.io/$(GHCR_OWNER)/gmail-smart-tagging-trainer:$(TAG)
 
 # Combined all-in-one image — local dev + `make docker-verify`/`docker-train`.
 docker-build:
@@ -129,8 +130,8 @@ docker-build:
 # Split images for cloud deploy. Both pin linux/amd64 (see the Dockerfiles), so
 # they build amd64 even on an arm64 host (via emulation). Tag + push to GHCR at
 # deploy time; see docs/deploy-suga-aws.md.
-#   worker  — the Suga service (+ HUD); the only image deployed by default.
-#   trainer — optional, only for automating training on EKS/ECS (guide §6a).
+#   worker  — the labeling service (+ ops HUD).
+#   trainer — the training service (+ trainer HUD); deployed as a second container.
 docker-build-worker:
 	docker build -f Dockerfile.worker -t gmail-smart-tagging-worker:latest .
 
@@ -146,6 +147,12 @@ docker-push-worker:
 	docker buildx build --platform linux/amd64 -f Dockerfile.worker \
 		-t $(WORKER_IMAGE) --push .
 	@echo "Pushed $(WORKER_IMAGE) — verify: docker buildx imagetools inspect $(WORKER_IMAGE)"
+
+# Same one-step amd64 buildx push for the trainer service image.
+docker-push-trainer:
+	docker buildx build --platform linux/amd64 -f Dockerfile.trainer \
+		-t $(TRAINER_IMAGE) --push .
+	@echo "Pushed $(TRAINER_IMAGE) — verify: docker buildx imagetools inspect $(TRAINER_IMAGE)"
 
 docker-up:
 	docker compose up -d

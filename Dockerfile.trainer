@@ -1,12 +1,12 @@
-# gmail-smart-tagging — training image (Python only).
+# gmail-smart-tagging — trainer service image (Python).
 #
-# Optional image for automating training (EKS/ECS — see docs/deploy-suga-aws.md
-# §6a). The default deploy retrains manually in a local venv, so this image
-# isn't required. Runs the batch pipeline: `make train VERSION=N` (pull →
-# prepare → fit → tune → export) then `make publish VERSION=N` (upload
-# model-v{N}.json + overwrite current.json in $GST_ARTIFACTS_BUCKET). Never
-# long-running. The worker consumes the published current.json — the only
-# coupling between training and labeling.
+# A long-running service: the training HUD + API (FastAPI/uvicorn) over the
+# training pipeline. Deployed as a second Suga container alongside the worker,
+# independent of it — they share only the S3 artifact bucket (the service
+# publishes models/current.json + eval/latest.json; the worker hot-reloads).
+# The HUD shells out to the Makefile targets (`make train`/`publish`/`eval`…),
+# so `make` and the prebuilt venv must both be present. See docs/trainer-service/
+# and docs/deploy-suga-aws.md.
 #
 # Full bookworm (not slim) so scikit-learn/scipy OpenMP runtime libs are present.
 # Pinned amd64 for the deploy target.
@@ -18,8 +18,10 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends make ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Prebuild the .venv the Makefile targets expect ($(VENV)/bin/python, /pytest).
-# requirements-dev.txt pulls in requirements.txt (incl. google-cloud-storage).
+# Prebuild the .venv the Makefile targets + the service expect. requirements-dev.txt
+# pulls in requirements.txt (the service deps: fastapi/uvicorn/authlib/…); the dev
+# deps (pytest/ruff) satisfy the Makefile's $(PYTEST) sentinel so `make <target>`
+# runs without a runtime pip install.
 COPY requirements.txt requirements-dev.txt pyproject.toml ruff.toml ./
 RUN python3 -m venv .venv \
     && .venv/bin/pip install --upgrade pip \
@@ -28,5 +30,9 @@ RUN python3 -m venv .venv \
 COPY Makefile ./
 COPY training/ ./training/
 
-# Default prints targets; the CronJob overrides with `make train`/`make publish`.
-CMD ["make", "help"]
+# The service listens on GST_TRAINER_PORT (default 8080); GET /healthz is the probe.
+EXPOSE 8080
+
+# Serve the trainer HUD + API. Requires at least GST_TRAINER_UI_SESSION_SECRET +
+# the OAuth/allowlist env (see docs/deploy-suga-aws.md); fails fast otherwise.
+CMD [".venv/bin/python", "-m", "training.service"]
