@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trainer HUD — gmail-smart-tagging</title>
+  <link rel="stylesheet" href="/static/hud.css" />
+</head>
+<body>
+  <header>
+    <h1>Trainer</h1>
+    <div class="who">
+      <span>{{ email }}</span>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="controls">
+      <h2>Run an operation</h2>
+      <label for="version">VERSION
+        <input id="version" name="version" value="{{ default_version }}"
+               inputmode="numeric" autocomplete="off" />
+      </label>
+      <p class="hint">An integer (e.g. <code>3</code>) or a date <code>YYYYMMDD</code>.</p>
+      <div class="ops">
+        {% for op in operations %}
+        <button class="op" type="button" data-op="{{ op }}">{{ op }}</button>
+        {% endfor %}
+      </div>
+      <p id="error" class="error" hidden></p>
+    </section>
+
+    <section class="status">
+      <h2>Active run</h2>
+      <div id="active" class="active idle">No run in progress.</div>
+      <h2>Live log</h2>
+      <pre id="log" class="log" aria-live="polite"></pre>
+    </section>
+
+    <section class="history">
+      <h2>Recent runs</h2>
+      <ul id="runs" class="runs"></ul>
+    </section>
+  </main>
+
+  <script src="/static/hud.js" defer></script>
+</body>
+</html>

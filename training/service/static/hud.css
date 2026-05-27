@@ -1,0 +1,103 @@
+:root {
+  --bg: #0f1115;
+  --panel: #181b22;
+  --ink: #e6e8ed;
+  --muted: #9aa3b2;
+  --line: #2a2f3a;
+  --accent: #4f8cff;
+  --ok: #3fb950;
+  --fail: #f85149;
+  --run: #d29922;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+header h1 { font-size: 1.1rem; margin: 0; }
+.who { display: flex; align-items: center; gap: 0.75rem; color: var(--muted); }
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  padding: 1.25rem;
+  max-width: 1100px;
+}
+
+section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.status { grid-row: span 2; }
+h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 0.6rem; }
+
+label { display: block; font-size: 0.85rem; color: var(--muted); }
+input {
+  display: block;
+  margin-top: 0.3rem;
+  padding: 0.4rem 0.6rem;
+  width: 12rem;
+  background: #0d0f13;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.hint { font-size: 0.8rem; color: var(--muted); }
+
+.ops { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: #21262d;
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 0.4rem 0.7rem;
+  font: inherit;
+}
+button.op:hover { border-color: var(--accent); }
+
+.error { color: var(--fail); margin: 0.6rem 0 0; }
+
+.active { padding: 0.6rem 0.8rem; border-radius: 6px; border: 1px solid var(--line); }
+.active.running { border-color: var(--run); color: var(--run); }
+.active.idle { color: var(--muted); }
+
+.log {
+  margin: 0.5rem 0 0;
+  height: 22rem;
+  overflow: auto;
+  background: #0d0f13;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+  font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+}
+
+.runs { list-style: none; margin: 0; padding: 0; }
+.run {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.run:hover { background: #21262d; }
+.run.succeeded { border-left: 3px solid var(--ok); }
+.run.failed { border-left: 3px solid var(--fail); }
+.run.active { border-left: 3px solid var(--run); }

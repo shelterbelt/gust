@@ -12,16 +12,24 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
+from datetime import UTC, datetime
+from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from .auth import OAuthClient, make_require_session, register_auth
 from .config import Settings
 from .history import RunHistory
 from .make_runner import create_make_spawn
-from .operations import UnknownOperationError, validate_version
+from .operations import OPERATIONS, UnknownOperationError, validate_version
 from .runs import Run, RunActiveError, RunManager
+
+_HERE = Path(__file__).resolve().parent
+_TEMPLATES = Jinja2Templates(directory=str(_HERE / "templates"))
 
 # A resolved session identity (just the email today).
 Session = dict[str, str]
@@ -106,4 +114,29 @@ def create_app(
             raise HTTPException(status_code=404, detail="run not found")
         return {"log": log}
 
+    app.mount("/static", StaticFiles(directory=str(_HERE / "static")), name="static")
+
+    @app.get("/", response_class=HTMLResponse)
+    async def hud(request: Request) -> HTMLResponse:
+        email = _session_email(request)
+        if not email:
+            return RedirectResponse("/auth/login")
+        return _TEMPLATES.TemplateResponse(
+            request,
+            "index.html",
+            {
+                "email": email,
+                "operations": list(OPERATIONS),
+                "default_version": datetime.now(UTC).strftime("%Y%m%d"),
+            },
+        )
+
     return app
+
+
+def _session_email(request: Request) -> str | None:
+    """Read the signed-in email, tolerating a missing SessionMiddleware (dev seam)."""
+    try:
+        return request.session.get("email")
+    except (AssertionError, KeyError):
+        return None
