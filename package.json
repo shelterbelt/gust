@@ -1,6 +1,6 @@
 {
-  "name": "gmail-smart-tagging",
-  "version": "0.1.0",
+  "name": "gust",
+  "version": "1.0.0",
   "private": true,
   "description": "Personal Gmail auto-tagging service using a custom-trained multi-label classifier.",
   "type": "module",

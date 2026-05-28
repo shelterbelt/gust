@@ -18,7 +18,7 @@ afterEach(() => {
 describe("App", () => {
   it("renders the ops-console shell", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { name: "gmail-smart-tagging" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "GuST" })).toBeInTheDocument();
   });
 
   it("renders navigation to all pages", () => {
