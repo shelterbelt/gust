@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
+import { BrowserRouter, NavLink, Route, Routes, useLocation } from "react-router-dom";
 
 import logoUrl from "./assets/logo.png";
 import { Dashboard } from "./pages/Dashboard.js";
@@ -19,16 +20,33 @@ const NAV = [
   { to: "/training", label: "Training" },
 ];
 
+function PageTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const match = NAV.find((item) =>
+      item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`),
+    );
+    document.title = match ? `GuST - ${match.label}` : "GuST";
+  }, [pathname]);
+  return null;
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <PageTitle />
         <div className="app-shell">
-          <aside className="app-sidebar">
+          <header className="app-header">
             <div className="app-brand">
               <img className="app-brand-logo" src={logoUrl} alt="" aria-hidden="true" />
-              <h1 className="app-brand-name">GuST</h1>
+              <div className="app-brand-text">
+                <h1 className="app-brand-name">GuST</h1>
+                <p className="app-brand-tagline">Gmail Smart Tagging</p>
+              </div>
             </div>
+          </header>
+          <aside className="app-sidebar">
             <nav className="app-nav" aria-label="Primary">
               {NAV.map((item) => (
                 <NavLink
@@ -41,7 +59,7 @@ export function App() {
                 </NavLink>
               ))}
             </nav>
-            <div className="app-sidebar-footer">ops console</div>
+            <div className="app-sidebar-footer">Console</div>
           </aside>
           <main className="app-main">
             <Routes>
