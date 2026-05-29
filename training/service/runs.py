@@ -24,6 +24,7 @@ from .operations import resolve
 ACTIVE = "active"
 SUCCEEDED = "succeeded"
 FAILED = "failed"
+CANCELLED = "cancelled"
 
 OutputSink = Callable[[str], None]
 Spawn = Callable[[str, str, OutputSink], Awaitable[int]]
@@ -102,11 +103,18 @@ class RunManager:
 
     def _seed_from(self, history: HistorySink) -> None:
         for run, log in history.load():
+            # A persisted run with status=ACTIVE + a finished_at is impossible
+            # by construction (a true active run has finished_at=None). It can
+            # only come from a process termination that ran the _execute finally
+            # block before _execute reached state.status = SUCCEEDED. Heal it.
+            status = run.status
+            if status == ACTIVE and run.finished_at is not None:
+                status = CANCELLED
             self._runs[run.id] = _RunState(
                 id=run.id,
                 operation=run.operation,
                 version=run.version,
-                status=run.status,
+                status=status,
                 started_at=run.started_at,
                 finished_at=run.finished_at,
                 lines=log.split("\n") if log else [],
@@ -172,6 +180,13 @@ class RunManager:
                     state.status = FAILED
                     return
             state.status = SUCCEEDED
+        except asyncio.CancelledError:
+            # CancelledError inherits BaseException, not Exception, so it bypasses
+            # the next clause. Mark the run cancelled before the finally clause
+            # persists state, then let the cancellation propagate.
+            state.lines.append("run cancelled (process was terminated)")
+            state.status = CANCELLED
+            raise
         except Exception as err:  # a spawn that throws is a failed run, not a crash
             state.lines.append(f"run error: {err}")
             state.status = FAILED

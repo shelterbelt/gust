@@ -413,6 +413,10 @@ button.op:focus-visible {
   border-left: 16px solid var(--fail);
 }
 
+.run.cancelled {
+  border-left: 16px solid var(--muted);
+}
+
 .run.active {
   border-left: 16px solid var(--accent-soft);
 }
