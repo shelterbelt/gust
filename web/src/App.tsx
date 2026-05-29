@@ -80,7 +80,9 @@ function AppShell() {
         <div className="app-brand">
           <img className="app-brand-logo" src={logoUrl} alt="" aria-hidden="true" />
           <div className="app-brand-text">
-            <h1 className="app-brand-name">GuST</h1>
+            <h1 className="app-brand-name">
+              G<span className="app-brand-name-soft">u</span>ST
+            </h1>
             <p className="app-brand-tagline">Gmail Smart Tagging</p>
           </div>
         </div>

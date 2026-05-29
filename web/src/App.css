@@ -187,6 +187,10 @@ body {
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
 }
 
+.app-brand-name-soft {
+  opacity: 0.5;
+}
+
 .app-brand-tagline {
   margin: 0;
   font-size: 0.7rem;
