@@ -23,6 +23,20 @@ OPERATIONS: dict[str, tuple[str, ...]] = {
 }
 
 
+# How the HUD groups operations into visual sections. Within each group, ops are
+# listed in the order they should be run.
+OPERATION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Discrete steps", ("pull-data", "prepare", "fit", "tune", "export", "eval", "publish")),
+    ("Two-step", ("train", "publish")),
+    ("One-click", ("train+publish",)),
+)
+
+# Cheap invariant: any op referenced by a group must exist in the allowlist.
+assert all(
+    op in OPERATIONS for _, ops in OPERATION_GROUPS for op in ops
+), "OPERATION_GROUPS references an op not in OPERATIONS"
+
+
 class UnknownOperationError(KeyError):
     """Raised when a requested operation is not in the allowlist."""
 

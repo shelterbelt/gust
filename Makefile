@@ -11,7 +11,7 @@ RUFF := $(VENV)/bin/ruff
 VERSION ?= 1
 
 .PHONY: help install verify test test-ts test-py lint lint-ts lint-py typecheck clean \
-        pull-data prepare fit tune export train eval trainer-serve
+        pull-data prepare fit tune export train eval trainer-serve trainer-dev
 
 help:
 	@echo "Targets:"
@@ -31,6 +31,7 @@ help:
 	@echo "  train      end-to-end: pull-data -> prepare -> fit -> tune -> export"
 	@echo "  eval       print micro/macro F1 + top/bottom 10 labels"
 	@echo "  trainer-serve  run the trainer service (HUD + API) locally"
+	@echo "  trainer-dev    run the trainer HUD with auth bypass + live reload"
 	@echo ""
 	@echo "Docker:"
 	@echo "  docker-build        build gmail-smart-tagging:latest (local dev)"
@@ -107,6 +108,12 @@ eval: $(PYTEST)
 # GST_TRAINER_UI_SESSION_SECRET). In deploy it's the container's default command.
 trainer-serve: $(PYTEST)
 	$(PYTHON) -m training.service
+
+# Run the trainer HUD locally with auth bypassed and uvicorn --reload watching
+# `training/service` — for iterating on the template, static CSS/JS, or routes
+# without configuring the full prod env. Visit http://127.0.0.1:8080.
+trainer-dev: $(PYTEST)
+	$(PYTHON) -m training.service.dev
 
 clean:
 	rm -rf dist node_modules .venv .pytest_cache .ruff_cache

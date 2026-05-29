@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <link rel="icon" type="image/png" href="/static/logo.png" />
-  <link rel="shortcut icon" type="image/png" href="/static/logo.png" />
-  <link rel="apple-touch-icon" href="/static/logo.png" />
+  <link rel="icon" type="image/png" href="{{ static_url('logo.png') }}" />
+  <link rel="shortcut icon" type="image/png" href="{{ static_url('logo.png') }}" />
+  <link rel="apple-touch-icon" href="{{ static_url('logo.png') }}" />
   <title>GuST - Trainer</title>
-  <link rel="stylesheet" href="/static/hud.css" />
+  <link rel="stylesheet" href="{{ static_url('hud.css') }}" />
 </head>
 <body>
   <header class="app-header">
     <div class="app-brand">
-      <img class="app-brand-logo" src="/static/logo.png" alt="" aria-hidden="true" />
+      <img class="app-brand-logo" src="{{ static_url('logo.png') }}" alt="" aria-hidden="true" />
       <div class="app-brand-text">
         <h1 class="app-brand-name">G<span class="app-brand-name-soft">u</span>ST</h1>
         <p class="app-brand-tagline">Trainer</p>
@@ -32,9 +32,17 @@
                inputmode="numeric" autocomplete="off" />
       </label>
       <p class="hint">An integer (e.g. <code>3</code>) or a date <code>YYYYMMDD</code>.</p>
-      <div class="ops">
-        {% for op in operations %}
-        <button class="op" type="button" data-op="{{ op }}">{{ op }}</button>
+      <div class="ops-groups">
+        {% for group_label, ops in operation_groups %}
+        <div class="ops-group">
+          <h3 class="ops-group-label">{{ group_label }}</h3>
+          <div class="ops">
+            {% for op in ops %}
+            {% if not loop.first %}<span class="op-arrow" aria-hidden="true">→</span>{% endif %}
+            <button class="op" type="button" data-op="{{ op }}">{{ op | replace('+', ' + ') }}</button>
+            {% endfor %}
+          </div>
+        </div>
         {% endfor %}
       </div>
       <p id="error" class="error" hidden></p>
@@ -58,6 +66,6 @@
     </section>
   </main>
 
-  <script src="/static/hud.js" defer></script>
+  <script src="{{ static_url('hud.js') }}" defer></script>
 </body>
 </html>

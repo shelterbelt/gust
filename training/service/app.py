@@ -26,12 +26,29 @@ from .config import Settings
 from .eval_read import make_eval_reader
 from .history import RunHistory
 from .make_runner import create_make_spawn
-from .operations import OPERATIONS, UnknownOperationError, validate_version
+from .operations import OPERATION_GROUPS, OPERATIONS, UnknownOperationError, validate_version
 from .runs import Run, RunActiveError, RunManager
 from .scheduler import create_scheduler
 
 _HERE = Path(__file__).resolve().parent
+_STATIC_DIR = _HERE / "static"
 _TEMPLATES = Jinja2Templates(directory=str(_HERE / "templates"))
+
+
+def _static_url(path: str) -> str:
+    """Return /static/{path}?v={mtime} so a redeploy busts the browser cache.
+
+    The mtime is set by `COPY` when the Docker image is built, so each fresh
+    image yields a new query string without any manual bump.
+    """
+    try:
+        mtime = int((_STATIC_DIR / path).stat().st_mtime)
+    except OSError:
+        mtime = 0
+    return f"/static/{path}?v={mtime}"
+
+
+_TEMPLATES.env.globals["static_url"] = _static_url
 
 # A resolved session identity (just the email today).
 Session = dict[str, str]
@@ -147,7 +164,7 @@ def create_app(
             "index.html",
             {
                 "email": email,
-                "operations": list(OPERATIONS),
+                "operation_groups": OPERATION_GROUPS,
                 "default_version": datetime.now(UTC).strftime("%Y%m%d"),
             },
         )

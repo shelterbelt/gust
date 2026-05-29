@@ -6,6 +6,10 @@
 const $ = (sel) => document.querySelector(sel);
 const POLL_MS = 1500;
 
+// Display-only: render "train+publish" as "train + publish". The wire form
+// (data-op, API payload, server response) keeps the bare "+".
+const humanizeOp = (op) => op.replace(/\+/g, " + ");
+
 let followId = null; // run whose log we're tailing
 let timer = null;
 
@@ -50,7 +54,7 @@ function renderActive(runs) {
   const active = runs.find((r) => r.status === "active");
   const el = $("#active");
   if (active) {
-    el.textContent = `${active.operation} (VERSION=${active.version}) — running…`;
+    el.textContent = `${humanizeOp(active.operation)} (VERSION=${active.version}) — running…`;
     el.className = "active running";
     if (!followId) followId = active.id;
   } else {
@@ -65,7 +69,7 @@ function renderRuns(runs) {
   for (const r of runs) {
     const li = document.createElement("li");
     li.className = `run ${r.status}`;
-    li.textContent = `${r.operation} · v${r.version} · ${r.status}`;
+    li.textContent = `${humanizeOp(r.operation)} · v${r.version} · ${r.status}`;
     li.addEventListener("click", () => {
       followId = r.id;
       refreshLog();
