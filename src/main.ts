@@ -50,8 +50,9 @@ import { registerLabelsRoutes } from "./ui/routes/labels.js";
 import { registerMessagesRoutes } from "./ui/routes/messages.js";
 import { registerOpsRoutes } from "./ui/routes/ops.js";
 import { registerSettingsRoutes } from "./ui/routes/settings.js";
-import { registerEvalRoutes } from "./ui/routes/training.js";
+import { registerEvalRoutes, registerRunsRoutes } from "./ui/routes/training.js";
 import { readEval } from "./ui/training/eval.js";
+import { readRuns, readRunLog } from "./ui/training/runs.js";
 
 /** Location of the built SPA. Defaults to ../web/dist relative to this module. */
 function resolveUiDistDir(): string {
@@ -344,6 +345,22 @@ export async function run(options: RunOptions = {}): Promise<() => Promise<void>
     if (isObjectUri(evalUri)) {
       registerEvalRoutes(app, { readEval: () => readEval(evalUri) }, guard);
       logger.info({ evalUri }, "eval display enabled");
+    }
+
+    // Run history (GST_RUNS_URI → runs/history.jsonl). Read-only: the trainer
+    // publishes its run logs to the bucket (write-on-completion); the worker
+    // surfaces them in the Training tab so status is visible without the HUD.
+    const runsUri = process.env.GST_RUNS_URI;
+    if (isObjectUri(runsUri)) {
+      registerRunsRoutes(
+        app,
+        {
+          listRuns: () => readRuns(runsUri),
+          readRunLog: (id: string) => readRunLog(runsUri, id),
+        },
+        guard,
+      );
+      logger.info({ runsUri }, "training runs display enabled");
     }
 
     await mountUi(app, { distDir: resolveUiDistDir() });

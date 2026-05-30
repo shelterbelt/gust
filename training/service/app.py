@@ -28,7 +28,8 @@ from .eval_read import make_eval_reader
 from .history import RunHistory
 from .make_runner import create_make_spawn
 from .operations import OPERATION_GROUPS, UnknownOperationError, validate_version
-from .runs import Run, RunActiveError, RunManager
+from .runs import HistorySink, Run, RunActiveError, RunManager
+from .s3_history import S3HistorySink
 from .scheduler import create_scheduler
 
 _HERE = Path(__file__).resolve().parent
@@ -71,6 +72,18 @@ def _run_dict(run: Run) -> dict[str, object]:
     return asdict(run)
 
 
+def _select_history(settings: Settings) -> HistorySink | None:
+    """Pick where run history is persisted. The S3 sink wins when an artifacts
+    bucket is configured — it both survives restarts and lets the worker UI read
+    the same records. Falls back to the local volume (GST_TRAINER_DATA_DIR), then
+    to no persistence at all (in-memory only)."""
+    if settings.artifacts_bucket:
+        return S3HistorySink(settings.artifacts_bucket)
+    if settings.data_dir:
+        return RunHistory(settings.data_dir)
+    return None
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -81,8 +94,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     if runs is None:
-        history = RunHistory(settings.data_dir) if settings.data_dir else None
-        runs = RunManager(create_make_spawn(), history=history)
+        runs = RunManager(create_make_spawn(), history=_select_history(settings))
     read_eval = read_eval or make_eval_reader()
 
     app = FastAPI(title="gmail-smart-tagging trainer")

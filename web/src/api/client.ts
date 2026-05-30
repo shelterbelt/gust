@@ -221,3 +221,36 @@ export async function fetchEval(): Promise<EvalMetrics | null> {
   const { eval: metrics } = (await res.json()) as { eval: EvalMetrics | null };
   return metrics;
 }
+
+// --- Training run history ---------------------------------------------------
+// Read-only: the trainer publishes its run logs to S3 on completion; the worker
+// surfaces status + logs here. Triggering runs lives in the trainer's own HUD.
+
+export interface TrainingRun {
+  id: string;
+  operation: string;
+  version: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export async function fetchRuns(): Promise<TrainingRun[]> {
+  const res = await fetch("/api/training/runs", { credentials: "include" });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (res.status === 404) return []; // runs display not configured on this deployment
+  if (!res.ok) throw new Error(`/api/training/runs failed: ${res.status}`);
+  const { runs } = (await res.json()) as { runs: TrainingRun[] };
+  return runs;
+}
+
+export async function fetchRunLog(id: string): Promise<string | null> {
+  const res = await fetch(`/api/training/runs/${encodeURIComponent(id)}/log`, {
+    credentials: "include",
+  });
+  if (res.status === 401) throw new UnauthorizedError();
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`/api/training/runs/${id}/log failed: ${res.status}`);
+  const { log } = (await res.json()) as { log: string };
+  return log;
+}

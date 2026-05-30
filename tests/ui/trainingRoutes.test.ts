@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { makeRequireSession, registerAuth, SESSION_COOKIE } from "../../src/ui/auth.js";
 import type { UiConfig } from "../../src/ui/config.js";
 import type { EvalMetrics } from "../../src/ui/training/eval.js";
-import { registerEvalRoutes } from "../../src/ui/routes/training.js";
+import { registerEvalRoutes, registerRunsRoutes, type RunsDeps } from "../../src/ui/routes/training.js";
+import type { TrainingRun } from "../../src/ui/training/runs.js";
 
 function uiConfig(): UiConfig {
   return {
@@ -55,6 +56,69 @@ describe("GET /api/training/eval", () => {
     const cookie = await authedCookie(app);
     const res = await app.inject({ method: "GET", url: "/api/training/eval", headers: { cookie } });
     expect(res.json()).toEqual({ eval: null });
+    await app.close();
+  });
+});
+
+const RUN: TrainingRun = {
+  id: "20260530t000000-0001-train",
+  operation: "train",
+  version: "20260530",
+  status: "succeeded",
+  started_at: "2026-05-30T00:00:00",
+  finished_at: "2026-05-30T00:05:00",
+};
+
+async function buildRunsApp(deps: RunsDeps): Promise<FastifyInstance> {
+  const cfg = uiConfig();
+  const app = Fastify();
+  await registerAuth(app, cfg, {
+    exchangeCode: async () => ({ accessToken: "t" }),
+    fetchUserInfo: async () => ({ email: "owner@example.com", emailVerified: true }),
+  });
+  registerRunsRoutes(app, deps, makeRequireSession(cfg));
+  await app.ready();
+  return app;
+}
+
+describe("GET /api/training/runs", () => {
+  it("401s without a session", async () => {
+    const app = await buildRunsApp({ listRuns: async () => [RUN], readRunLog: async () => null });
+    expect((await app.inject({ method: "GET", url: "/api/training/runs" })).statusCode).toBe(401);
+    await app.close();
+  });
+
+  it("returns the run list", async () => {
+    const app = await buildRunsApp({ listRuns: async () => [RUN], readRunLog: async () => null });
+    const cookie = await authedCookie(app);
+    const res = await app.inject({ method: "GET", url: "/api/training/runs", headers: { cookie } });
+    expect(res.json()).toEqual({ runs: [RUN] });
+    await app.close();
+  });
+});
+
+describe("GET /api/training/runs/:id/log", () => {
+  it("returns the log when present", async () => {
+    const app = await buildRunsApp({ listRuns: async () => [], readRunLog: async () => "the log" });
+    const cookie = await authedCookie(app);
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/training/runs/${RUN.id}/log`,
+      headers: { cookie },
+    });
+    expect(res.json()).toEqual({ log: "the log" });
+    await app.close();
+  });
+
+  it("404s when the log is missing", async () => {
+    const app = await buildRunsApp({ listRuns: async () => [], readRunLog: async () => null });
+    const cookie = await authedCookie(app);
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/training/runs/${RUN.id}/log`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(404);
     await app.close();
   });
 });

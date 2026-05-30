@@ -8,7 +8,8 @@
       "Resource": [
         "arn:aws:s3:::BUCKET/config/*",
         "arn:aws:s3:::BUCKET/models/*",
-        "arn:aws:s3:::BUCKET/eval/*"
+        "arn:aws:s3:::BUCKET/eval/*",
+        "arn:aws:s3:::BUCKET/runs/*"
       ]
     }
   ]

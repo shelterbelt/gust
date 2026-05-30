@@ -180,14 +180,17 @@ Configure the long-running service in Suga:
   | `GST_CONFIG` | `s3://BUCKET/config/config.yml` |
   | `GST_MODEL_URI` | `s3://BUCKET/models/current.json` |
   | `GST_EVAL_URI` | `s3://BUCKET/eval/latest.json` |
+  | `GST_RUNS_URI` | optional; `s3://BUCKET/runs/history.jsonl` — show trainer run logs |
   | `AWS_ACCESS_KEY_ID` | the gst-worker key (*Sensitive*) |
   | `AWS_SECRET_ACCESS_KEY` | the gst-worker secret (*Sensitive*) |
   | `AWS_REGION` | `AWS_REGION` |
   | `GST_GMAIL_TOKEN` | the OAuth token JSON (*Sensitive*) |
   | `GST_MODEL_POLL_SECONDS` | optional; model poll cadence (default 30s) |
 
-  The worker's Training tab shows eval metrics (`GST_EVAL_URI`) only — triggering
-  retrains lives in the separate **trainer service** (§5b), not the worker.
+  The worker's Training tab shows eval metrics (`GST_EVAL_URI`) and, when
+  `GST_RUNS_URI` is set, the trainer's recent run history + logs (read-only,
+  written on completion). Triggering retrains lives in the separate **trainer
+  service** (§5b), not the worker.
 
 On boot the worker downloads config + model from S3, starts polling Gmail, and
 starts the model sync (polls `current.json`'s ETag → downloads → hot-reloads).
@@ -262,16 +265,17 @@ add `https://TRAINER_HOST/auth/callback` as a second authorized redirect URI.
 
 | Var | Value |
 |-----|-------|
+| `GST_TRAINER_UI_AUTH` | optional; `oauth` (default) or `none` for a loopback-only local HUD |
 | `GST_TRAINER_UI_PUBLIC_URL` | `https://TRAINER_HOST` (origin; `/auth/callback` derived) |
 | `GST_TRAINER_UI_OAUTH_CLIENT_ID` | the Web client id (may reuse the worker's) |
 | `GST_TRAINER_UI_OAUTH_CLIENT_SECRET` | the Web client secret (*Sensitive*) |
-| `GST_TRAINER_UI_SESSION_SECRET` | ≥32-char random string (*Sensitive*) |
+| `GST_TRAINER_UI_SESSION_SECRET` | ≥32-char random string (*Sensitive*); optional when auth=none |
 | `GST_TRAINER_UI_ALLOWED_EMAILS` | **required** CSV allowlist (fail-closed) |
 | `GST_GMAIL_TOKEN` | OAuth token JSON for `pull-data` (*Sensitive*) |
 | `AWS_ACCESS_KEY_ID` / `_SECRET` | the gst-trainer write key (*Sensitive*) |
 | `AWS_REGION` | `AWS_REGION` |
-| `GST_ARTIFACTS_BUCKET` | `BUCKET` (publish target) |
-| `GST_TRAINER_DATA_DIR` | `/app/runs` (run history volume) |
+| `GST_ARTIFACTS_BUCKET` | `BUCKET` (publish target; also receives `runs/` history → the worker's Training tab) |
+| `GST_TRAINER_DATA_DIR` | `/app/runs` (local run-history fallback when no bucket is set) |
 | `GST_TRAINER_SCHEDULE` | optional cron (e.g. `0 3 * * 0`); unset = manual-only |
 
 Sign in at `https://TRAINER_HOST/`. With `GST_TRAINER_SCHEDULE` set, a scheduled
