@@ -51,6 +51,53 @@ def authorize_userinfo(userinfo: dict, allowed_emails: tuple[str, ...]) -> str:
     return email.lower()
 
 
+LOCAL_IDENTITY = "local@localhost"
+
+
+def register_local_session(
+    app: FastAPI, settings: Settings
+) -> Callable[[Request], Awaitable[Session]]:
+    """Wire a permissive, no-OAuth session for a loopback-only local HUD.
+
+    Selected by GST_TRAINER_UI_AUTH=none. There is NO authentication: every
+    request is treated as the local operator, so the returned guard admits
+    everything and the HUD renders without a sign-in. The session cookie is kept
+    only so the HUD's existing sign-in/out plumbing (`_session_email`, the
+    Sign-out button) works unchanged.
+
+    Because this fronts a shell-exec surface (it triggers `make train`/`publish`)
+    with no auth, it must only ever be reachable on loopback / a trusted network.
+    The local compose enforces that by publishing the port on 127.0.0.1; the
+    container itself still binds 0.0.0.0 so Docker's port mapping can reach it.
+
+    Middleware order mirrors Starlette's outermost-last rule: register the seeder
+    first, then SessionMiddleware, so the session is installed before the seeder
+    reads it.
+    """
+
+    @app.middleware("http")
+    async def _seed_local_session(request: Request, call_next):
+        if not request.session.get("email"):
+            request.session["email"] = LOCAL_IDENTITY
+        return await call_next(request)
+
+    app.add_middleware(SessionMiddleware, secret_key=settings.session_secret, same_site="lax")
+
+    @app.get("/auth/login")
+    async def login() -> Response:
+        return RedirectResponse("/")
+
+    @app.post("/auth/logout")
+    async def logout(request: Request) -> Response:
+        request.session.clear()
+        return Response(status_code=204)
+
+    async def require_session(request: Request) -> Session:
+        return {"email": request.session.get("email") or LOCAL_IDENTITY}
+
+    return require_session
+
+
 def make_require_session(settings: Settings) -> Callable[[Request], Awaitable[Session]]:
     async def require_session(request: Request) -> Session:
         email = request.session.get("email")
@@ -86,9 +133,7 @@ def build_google_oauth(settings: Settings) -> OAuthClient:
     return _AuthlibClient()
 
 
-def register_auth(
-    app: FastAPI, settings: Settings, *, oauth: OAuthClient | None = None
-) -> None:
+def register_auth(app: FastAPI, settings: Settings, *, oauth: OAuthClient | None = None) -> None:
     if not settings.public_url:
         raise ConfigError("GST_TRAINER_UI_PUBLIC_URL is required when auth is enabled")
 
@@ -111,8 +156,9 @@ def register_auth(
         try:
             email = authorize_userinfo(userinfo, settings.allowed_emails)
         except NotAuthorized:
-            return Response(content='{"error":"not authorized"}', status_code=403,
-                            media_type="application/json")
+            return Response(
+                content='{"error":"not authorized"}', status_code=403, media_type="application/json"
+            )
         request.session["email"] = email
         return RedirectResponse("/", status_code=302)
 

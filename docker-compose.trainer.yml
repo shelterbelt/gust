@@ -1,5 +1,11 @@
 # Compose file for the gmail-smart-tagging TRAINER service (HUD + API).
 #
+# This is the BASE config, set up for a CLOUD deployment with Google OAuth on the
+# HUD. For a loopback-only LOCAL HUD with no OAuth, layer the override on top:
+#   docker compose --env-file .env.trainer \
+#     -f docker-compose.trainer.yml -f docker-compose.trainer.local.yml up --build
+# (see docker-compose.trainer.local.yml).
+#
 # Runs the long-lived training service built from Dockerfile.trainer:
 # `.venv/bin/python -m training.service` — a FastAPI/uvicorn app that serves the
 # training HUD and shells out to the Makefile pipeline (`make train`/`publish`/
@@ -7,20 +13,18 @@
 # artifact bucket (this service publishes models/current.json + eval/latest.json,
 # the worker hot-reloads them).
 #
-# Usage:
-#   1. Copy .env.trainer.example -> .env.trainer and fill in the values. At
-#      minimum GST_TRAINER_UI_SESSION_SECRET is required — the service fails
-#      fast without it.
+# Usage (cloud / OAuth):
+#   1. Copy .env.trainer.example -> .env.trainer and fill in the values. In the
+#      default oauth mode GST_TRAINER_UI_SESSION_SECRET is required — the service
+#      (Settings.from_env) fails fast at startup without it.
 #   2. docker compose --env-file .env.trainer -f docker-compose.trainer.yml up --build
 #   3. Open http://localhost:8080  (or whatever GST_TRAINER_PORT you set).
 #
 # Always pass --env-file .env.trainer. Compose only interpolates ${VARS} below
 # from the shell env + the default ./.env file — NOT from the service-level
 # `env_file:` (that injects vars into the container at runtime, after parsing).
-# --env-file points interpolation at .env.trainer so the required-var guard on
-# GST_TRAINER_UI_SESSION_SECRET sees your value. Without it, that guard aborts
-# the run even though the secret is in .env.trainer. Exporting the vars in your
-# shell works too.
+# --env-file points interpolation at .env.trainer so values reach the container.
+# Exporting the vars in your shell works too.
 #
 # All persistent state — pulled training data, model artifacts, run history,
 # OAuth token — lives on host bind mounts under ./trainer-state and the existing
@@ -70,11 +74,20 @@ services:
       - ./config:/app/config:ro
 
     environment:
-      # ---- Required -----------------------------------------------------------
-      # Cookie-signing secret for the HUD session. No safe default; must be
-      # >= 32 chars or the service refuses to start. Generate with:
-      #   openssl rand -hex 32
-      GST_TRAINER_UI_SESSION_SECRET: ${GST_TRAINER_UI_SESSION_SECRET:?set GST_TRAINER_UI_SESSION_SECRET in .env.trainer}
+      # ---- Auth ---------------------------------------------------------------
+      # "oauth" (default) = real Google sign-in; "none" = no auth, for a
+      # loopback-only local HUD (set by docker-compose.trainer.local.yml, never
+      # here). The service enforces what each mode requires.
+      GST_TRAINER_UI_AUTH: ${GST_TRAINER_UI_AUTH:-oauth}
+
+      # ---- Required in oauth mode ---------------------------------------------
+      # Cookie-signing secret for the HUD session. In oauth mode it has no safe
+      # default and must be >= 32 chars — the service (Settings.from_env) fails
+      # fast at startup if it's missing, which surfaces immediately under
+      # `docker compose up`. (Not a compose `:?` guard, because the local
+      # override runs auth=none where this is optional and can't satisfy a
+      # base-file guard.) Generate with: openssl rand -hex 32
+      GST_TRAINER_UI_SESSION_SECRET: ${GST_TRAINER_UI_SESSION_SECRET:-}
 
       # ---- Service ------------------------------------------------------------
       # Port the HUD/API listens on (default 8080). Kept in sync with the

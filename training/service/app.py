@@ -10,6 +10,7 @@ is intentionally unguarded for platform probes.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -21,12 +22,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from .auth import OAuthClient, make_require_session, register_auth
-from .config import Settings
+from .auth import OAuthClient, make_require_session, register_auth, register_local_session
+from .config import AUTH_NONE, Settings
 from .eval_read import make_eval_reader
 from .history import RunHistory
 from .make_runner import create_make_spawn
-from .operations import OPERATION_GROUPS, OPERATIONS, UnknownOperationError, validate_version
+from .operations import OPERATION_GROUPS, UnknownOperationError, validate_version
 from .runs import Run, RunActiveError, RunManager
 from .scheduler import create_scheduler
 
@@ -87,11 +88,22 @@ def create_app(
     app = FastAPI(title="gmail-smart-tagging trainer")
 
     # Secure by default: with no guard supplied, wire real Google-OAuth auth and
-    # guard /api with the session. Tests that aren't exercising auth pass an
-    # explicit `require_session` (e.g. allow_dev_session) to skip the OAuth setup.
+    # guard /api with the session. GST_TRAINER_UI_AUTH=none swaps in a permissive
+    # loopback-only session instead (no sign-in). Tests that aren't exercising
+    # auth pass an explicit `require_session` (e.g. allow_dev_session) to skip
+    # both paths.
     if require_session is None:
-        register_auth(app, settings, oauth=oauth)
-        require_session = make_require_session(settings)
+        if settings.auth_mode == AUTH_NONE:
+            require_session = register_local_session(app, settings)
+            logging.getLogger("trainer.service").warning(
+                "GST_TRAINER_UI_AUTH=none: authentication is DISABLED. Every "
+                "request is treated as the local operator and can trigger "
+                "training/publish. Expose this only on loopback or a trusted "
+                "network (the local compose binds the port to 127.0.0.1)."
+            )
+        else:
+            register_auth(app, settings, oauth=oauth)
+            require_session = make_require_session(settings)
 
     app.state.settings = settings
     app.state.require_session = require_session

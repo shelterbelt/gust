@@ -21,6 +21,11 @@ def main() -> None:
     )
 
     settings = Settings.from_env()
+    # Always bind 0.0.0.0: in a container the published port reaches the app via
+    # Docker's NAT (the container's eth0, not loopback), so binding 127.0.0.1
+    # here would make the service unreachable even locally. Loopback-only
+    # exposure for auth=none is enforced one layer out, by publishing the port on
+    # 127.0.0.1 in docker-compose.trainer.local.yml — not by this bind.
     uvicorn.run(create_app(settings), host="0.0.0.0", port=settings.port)
 
 

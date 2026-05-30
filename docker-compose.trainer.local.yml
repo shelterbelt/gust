@@ -1,0 +1,39 @@
+# Local override for the trainer HUD — loopback-only, NO OAuth.
+#
+# Layered on top of docker-compose.trainer.yml (the cloud/OAuth base):
+#
+#   docker compose --env-file .env.trainer \
+#     -f docker-compose.trainer.yml -f docker-compose.trainer.local.yml up --build
+#
+# Use this on a machine you control (home server, Raspberry Pi) where the HUD's
+# only job is to trigger `make train`/`publish` from the same box and you don't
+# want to stand up Google OAuth. Remote *viewing* of run status/metrics is meant
+# to happen in the worker UI (run logs published to S3), not here — so this HUD
+# never needs to be reachable off-host.
+#
+# It changes exactly two things from the base:
+#   1. GST_TRAINER_UI_AUTH=none — disables auth. Every request is the local
+#      operator; no sign-in. In this mode the service treats
+#      GST_TRAINER_UI_SESSION_SECRET as optional (an ephemeral key is generated)
+#      and ignores the OAuth env, so .env.trainer can be nearly empty.
+#   2. Publishes the port on 127.0.0.1 ONLY.
+#
+# ⚠️  The port binding below is load-bearing security, not cosmetics. A no-auth
+# HUD that shells out `make publish` is a remote "retrain / repoint my model"
+# button if exposed. Docker writes its own iptables rules and can bypass a host
+# firewall (UFW), so the ONLY thing reliably keeping this on-box is binding the
+# published port to 127.0.0.1 here. Do NOT change it to "8080:8080". If you need
+# off-host access, use the base file's oauth mode instead — don't expose this.
+#
+# (The container itself still binds 0.0.0.0 internally; that's required for
+# Docker's port mapping to reach it. The loopback restriction is the host-side
+# publish address, which is what this override pins.)
+
+services:
+  trainer:
+    environment:
+      GST_TRAINER_UI_AUTH: none
+
+    # Replaces the base file's "${PORT}:${PORT}" mapping. Host loopback only.
+    ports: !override
+      - "127.0.0.1:${GST_TRAINER_PORT:-8080}:${GST_TRAINER_PORT:-8080}"
