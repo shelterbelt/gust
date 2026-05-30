@@ -1,0 +1,122 @@
+# Compose file for the gmail-smart-tagging TRAINER service (HUD + API).
+#
+# Runs the long-lived training service built from Dockerfile.trainer:
+# `.venv/bin/python -m training.service` — a FastAPI/uvicorn app that serves the
+# training HUD and shells out to the Makefile pipeline (`make train`/`publish`/
+# `eval`…) from /app. It is independent of the worker; they share only the S3
+# artifact bucket (this service publishes models/current.json + eval/latest.json,
+# the worker hot-reloads them).
+#
+# Usage:
+#   1. Copy .env.trainer.example -> .env.trainer and fill in the values. At
+#      minimum GST_TRAINER_UI_SESSION_SECRET is required — the service fails
+#      fast without it.
+#   2. docker compose --env-file .env.trainer -f docker-compose.trainer.yml up --build
+#   3. Open http://localhost:8080  (or whatever GST_TRAINER_PORT you set).
+#
+# Always pass --env-file .env.trainer. Compose only interpolates ${VARS} below
+# from the shell env + the default ./.env file — NOT from the service-level
+# `env_file:` (that injects vars into the container at runtime, after parsing).
+# --env-file points interpolation at .env.trainer so the required-var guard on
+# GST_TRAINER_UI_SESSION_SECRET sees your value. Without it, that guard aborts
+# the run even though the secret is in .env.trainer. Exporting the vars in your
+# shell works too.
+#
+# All persistent state — pulled training data, model artifacts, run history,
+# OAuth token — lives on host bind mounts under ./trainer-state and the existing
+# ./data, ./models, ./config, ./secrets dirs, so it survives image rebuilds and
+# container restarts.
+
+services:
+  trainer:
+    build:
+      context: .
+      dockerfile: Dockerfile.trainer
+    image: gmail-smart-tagging-trainer:latest
+    container_name: gmail-smart-tagging-trainer
+    restart: unless-stopped
+
+    # Belt-and-suspenders: also inject .env.trainer straight into the container
+    # at runtime. With `--env-file .env.trainer` (see header) interpolation
+    # already feeds these values into the `environment:` block below, so this is
+    # mostly redundant — but it forwards any keys in the file that aren't mapped
+    # explicitly. Harmless if the file is absent.
+    env_file:
+      - path: .env.trainer
+        required: false
+
+    ports:
+      # host:container — both follow GST_TRAINER_PORT so changing the port in
+      # one place stays consistent. The service listens on the container side;
+      # GET /healthz is the probe.
+      - "${GST_TRAINER_PORT:-8080}:${GST_TRAINER_PORT:-8080}"
+
+    volumes:
+      # --- The persistent volume: trainer run history (HUD timeline) -----------
+      # GST_TRAINER_DATA_DIR points here; RunHistory writes one record per run.
+      - ./trainer-state:/app/state
+
+      # --- Supporting persistent state the make pipeline reads/writes ----------
+      # Training-data cache: pull-data -> data/raw/, prepare -> data/prepared/.
+      - ./data:/app/data
+      # Model artifacts: fit/tune/export -> models/model-v{N}.json + models/eval/.
+      - ./models:/app/models
+      # OAuth token for `make pull-data`. Writable so refreshed tokens persist.
+      # Not needed if you supply the token inline via GST_GMAIL_TOKEN below —
+      # drop this line for a file-free, secret-manager-friendly deploy.
+      - ./secrets:/app/secrets
+      # Concrete config.yml from the host. Read-only — edit on the host and
+      # restart the container to apply.
+      - ./config:/app/config:ro
+
+    environment:
+      # ---- Required -----------------------------------------------------------
+      # Cookie-signing secret for the HUD session. No safe default; must be
+      # >= 32 chars or the service refuses to start. Generate with:
+      #   openssl rand -hex 32
+      GST_TRAINER_UI_SESSION_SECRET: ${GST_TRAINER_UI_SESSION_SECRET:?set GST_TRAINER_UI_SESSION_SECRET in .env.trainer}
+
+      # ---- Service ------------------------------------------------------------
+      # Port the HUD/API listens on (default 8080). Kept in sync with the
+      # published port mapping above.
+      GST_TRAINER_PORT: ${GST_TRAINER_PORT:-8080}
+      # Where RunHistory persists the run timeline — inside the bind mount above.
+      GST_TRAINER_DATA_DIR: /app/state/runs
+      # Pin the config the make pipeline loads instead of falling back to defaults.
+      GST_CONFIG: /app/config/config.yml
+      # Optional cron-like schedule for hands-off retrains (train -> publish).
+      # Leave empty to disable the self-scheduler.
+      GST_TRAINER_SCHEDULE: ${GST_TRAINER_SCHEDULE:-}
+
+      # ---- Google OAuth sign-in for the HUD -----------------------------------
+      # Required to actually log in to the UI. Create a Google OAuth Web client;
+      # the public URL is the externally reachable base (redirect URI origin).
+      GST_TRAINER_UI_PUBLIC_URL: ${GST_TRAINER_UI_PUBLIC_URL:-http://localhost:8080}
+      GST_TRAINER_UI_OAUTH_CLIENT_ID: ${GST_TRAINER_UI_OAUTH_CLIENT_ID:-}
+      GST_TRAINER_UI_OAUTH_CLIENT_SECRET: ${GST_TRAINER_UI_OAUTH_CLIENT_SECRET:-}
+      # Comma-separated allowlist of emails permitted to sign in.
+      GST_TRAINER_UI_ALLOWED_EMAILS: ${GST_TRAINER_UI_ALLOWED_EMAILS:-}
+
+      # ---- Publishing to S3 (`make publish`) ----------------------------------
+      # Target bucket for current.json / eval/latest.json that the worker mirrors.
+      GST_ARTIFACTS_BUCKET: ${GST_ARTIFACTS_BUCKET:-}
+      # AWS credentials for the publish upload (default credential chain).
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-}
+
+      # ---- Gmail token (alternative to the ./secrets mount) -------------------
+      # Inline OAuth token contents (the JSON from secrets/gmail-token.json).
+      # When set it overrides the file path; lets you drop the ./secrets mount.
+      GST_GMAIL_TOKEN: ${GST_GMAIL_TOKEN:-}
+
+    healthcheck:
+      test:
+        - CMD
+        - .venv/bin/python
+        - -c
+        - import urllib.request,os,sys; sys.exit(0 if urllib.request.urlopen(f"http://127.0.0.1:{os.environ.get('GST_TRAINER_PORT','8080')}/healthz").status==200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
