@@ -1,9 +1,11 @@
 # GuST: Gmail Smart Tagging
 
-A personal Gmail auto-tagging service. It watches a single Gmail account and
+_A personal Gmail auto-tagging service. It watches a single Gmail account and
 applies multi-label classification to incoming mail using a **custom-trained,
 classical-ML model** — your own existing labels are the training data, and no
-third-party LLM or inference API is called at runtime.
+third-party LLM or inference API is called at runtime._
+
+> **Year implemented: 2026** The motivation for GuST was two-fold. The primary motivation was to gain some hands-on experience in integrating machine learning into a system. The secondary motivation was to see if I could automate away some of the low-stakes organizational overhead in my day-to-day workflow.
 
 - **Trains on your labels.** A scikit-learn TF-IDF + one-vs-rest L1 logistic
   regression model, with per-label F1-tuned thresholds, learns from the mail
