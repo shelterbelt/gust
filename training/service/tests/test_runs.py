@@ -126,3 +126,45 @@ def test_get_and_log_unknown_run_return_none() -> None:
     mgr = RunManager(make_spawn(0), now=lambda: FIXED_NOW)
     assert mgr.get("nope") is None
     assert mgr.log("nope") is None
+
+
+# ---- history is best-effort ------------------------------------------------
+
+
+class _RaisingHistory:
+    """A HistorySink whose load/save raise, standing in for an S3/perms failure."""
+
+    keep = 20
+
+    def __init__(self, *, on_load: bool = False, on_save: bool = False) -> None:
+        self._on_load = on_load
+        self._on_save = on_save
+        self.saved: list[tuple[str, str]] = []
+
+    def load(self):
+        if self._on_load:
+            raise RuntimeError("boom: cannot read history")
+        return []
+
+    def save(self, run, log) -> None:
+        if self._on_save:
+            raise RuntimeError("boom: cannot write history")
+        self.saved.append((run.id, log))
+
+
+def test_seed_survives_a_failing_history_load() -> None:
+    # A history backend that can't be read must not stop construction.
+    mgr = RunManager(make_spawn(0), now=lambda: FIXED_NOW, history=_RaisingHistory(on_load=True))
+    assert mgr.list() == []
+
+
+def test_run_completes_when_history_save_fails() -> None:
+    async def scenario() -> None:
+        history = _RaisingHistory(on_save=True)
+        mgr = RunManager(make_spawn(0), now=lambda: FIXED_NOW, history=history)
+        run = mgr.start("eval", "1")
+        await mgr.wait()  # must not raise even though save() throws
+        assert mgr.get(run.id).status == "succeeded"
+        assert mgr.active is False
+
+    asyncio.run(scenario())

@@ -14,12 +14,15 @@ sees the run as active (the API returns immediately and the HUD polls status).
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Protocol
 
 from .operations import resolve
+
+logger = logging.getLogger("trainer.runs")
 
 ACTIVE = "active"
 SUCCEEDED = "succeeded"
@@ -102,7 +105,18 @@ class RunManager:
             self._seed_from(history)
 
     def _seed_from(self, history: HistorySink) -> None:
-        for run, log in history.load():
+        # History is best-effort: a backend that can't be read (corrupt local
+        # file, S3 outage, a missing read grant) must not stop the service from
+        # booting. Start empty and log loudly instead of crashing.
+        try:
+            records = history.load()
+        except Exception:
+            logger.warning(
+                "could not load run history; starting with an empty history",
+                exc_info=True,
+            )
+            return
+        for run, log in records:
             # A persisted run with status=ACTIVE + a finished_at is impossible
             # by construction (a true active run has finished_at=None). It can
             # only come from a process termination that ran the _execute finally
@@ -169,9 +183,7 @@ class RunManager:
         stamp = self._now().strftime("%Y%m%dt%H%M%S")
         return f"{stamp}-{self._seq:04d}-{operation.replace('+', '-')}"
 
-    async def _execute(
-        self, state: _RunState, targets: tuple[str, ...], version: str
-    ) -> None:
+    async def _execute(self, state: _RunState, targets: tuple[str, ...], version: str) -> None:
         sink: OutputSink = state.lines.append
         try:
             for target in targets:
@@ -194,8 +206,15 @@ class RunManager:
             state.finished_at = self._now().isoformat()
             self._active_id = None
             if self._history is not None:
-                self._history.save(state.snapshot(), "\n".join(state.lines))
-                self._prune()
+                # Persisting is best-effort too: a save failure must not turn a
+                # finished run into an unhandled task exception (and, via the
+                # scheduler's wait(), a crashed scheduled retrain). The run stays
+                # in memory; only its durable record is lost.
+                try:
+                    self._history.save(state.snapshot(), "\n".join(state.lines))
+                    self._prune()
+                except Exception:
+                    logger.warning("could not persist run %s to history", state.id, exc_info=True)
 
     def _prune(self) -> None:
         if self._keep is None:

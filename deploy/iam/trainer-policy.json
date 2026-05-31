@@ -10,6 +10,18 @@
         "arn:aws:s3:::BUCKET/eval/*",
         "arn:aws:s3:::BUCKET/runs/*"
       ]
+    },
+    {
+      "Sid": "ReadRunHistory",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::BUCKET/runs/*"]
+    },
+    {
+      "Sid": "ListBucketForMissingReads",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::BUCKET"]
     }
   ]
 }
