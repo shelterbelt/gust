@@ -56,6 +56,7 @@ import json
 import logging
 import re
 import sys
+from array import array
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -128,9 +129,7 @@ def _decode_body(part: dict[str, Any]) -> str:
     if not data:
         return ""
     padding = (-len(data)) % 4
-    return base64.urlsafe_b64decode(data + "=" * padding).decode(
-        "utf-8", errors="replace"
-    )
+    return base64.urlsafe_b64decode(data + "=" * padding).decode("utf-8", errors="replace")
 
 
 def _find_part(payload: dict[str, Any], mime_type: str) -> dict[str, Any] | None:
@@ -233,18 +232,40 @@ def prepare(
 ) -> PrepareStats:
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    messages = list(_iter_messages(raw_dir))
-    if not messages:
-        raise ValueError(f"No messages found under {raw_dir}.")
-    message_ids = [m["id"] for m in messages]
-
+    # Single streaming pass: featurize one message at a time so the whole raw
+    # corpus (gigabytes of full-format payloads) never lives in memory at once.
+    # Feature columns are assigned in first-seen order into compact typed arrays
+    # (not boxed-int Python lists), then remapped to the sorted vocab below — so
+    # the output is byte-identical to a load-everything build, at a fraction of
+    # the peak memory. extract_features (the TS-parity contract) is unchanged.
+    message_ids: list[str] = []
+    message_labels: list[list[str]] = []
     label_counts: Counter[str] = Counter()
-    for m in messages:
-        for lbl in m.get("labelIds", []) or []:
+
+    vocab_seen: dict[str, int] = {}
+    rows, cols, data = array("q"), array("q"), array("d")
+
+    n_messages = 0
+    for message in _iter_messages(raw_dir):
+        message_ids.append(message["id"])
+        labels = list(message.get("labelIds", []) or [])
+        message_labels.append(labels)
+        for lbl in labels:
             label_counts[lbl] += 1
-    kept_labels = sorted(
-        lbl for lbl, n in label_counts.items() if n >= min_examples_per_label
-    )
+        for name, count in extract_features(message).items():
+            col = vocab_seen.get(name)
+            if col is None:
+                col = len(vocab_seen)
+                vocab_seen[name] = col
+            rows.append(n_messages)
+            cols.append(col)
+            data.append(count)
+        n_messages += 1
+
+    if n_messages == 0:
+        raise ValueError(f"No messages found under {raw_dir}.")
+
+    kept_labels = sorted(lbl for lbl, n in label_counts.items() if n >= min_examples_per_label)
     label_to_col = {lbl: i for i, lbl in enumerate(kept_labels)}
     dropped = len(label_counts) - len(kept_labels)
     logger.info(
@@ -254,34 +275,34 @@ def prepare(
         min_examples_per_label,
     )
 
-    per_message_features: list[dict[str, int]] = [extract_features(m) for m in messages]
+    # Vocab is sorted alphabetically for determinism; remap the first-seen
+    # column indices onto that order with a single vectorized gather.
+    vocab = {name: i for i, name in enumerate(sorted(vocab_seen))}
+    remap = np.empty(len(vocab_seen), dtype=np.int64)
+    for name, provisional in vocab_seen.items():
+        remap[provisional] = vocab[name]
 
-    feature_names = sorted({name for feats in per_message_features for name in feats})
-    vocab = {name: i for i, name in enumerate(feature_names)}
-
-    rows, cols, data = [], [], []
-    for row, feats in enumerate(per_message_features):
-        for name, count in feats.items():
-            rows.append(row)
-            cols.append(vocab[name])
-            data.append(count)
     features_matrix = sp.csr_matrix(
-        (np.asarray(data, dtype=np.float64),
-         (np.asarray(rows, dtype=np.int32), np.asarray(cols, dtype=np.int32))),
-        shape=(len(messages), len(vocab)),
+        (
+            np.asarray(data, dtype=np.float64),
+            (np.asarray(rows, dtype=np.int64), remap[np.asarray(cols, dtype=np.int64)]),
+        ),
+        shape=(n_messages, len(vocab)),
     )
 
-    lrows, lcols = [], []
-    for row, m in enumerate(messages):
-        for lbl in m.get("labelIds", []) or []:
+    lrows, lcols = array("q"), array("q")
+    for row, labels in enumerate(message_labels):
+        for lbl in labels:
             col = label_to_col.get(lbl)
             if col is not None:
                 lrows.append(row)
                 lcols.append(col)
     labels_matrix = sp.csr_matrix(
-        (np.ones(len(lrows), dtype=np.int8),
-         (np.asarray(lrows, dtype=np.int32), np.asarray(lcols, dtype=np.int32))),
-        shape=(len(messages), len(kept_labels)),
+        (
+            np.ones(len(lrows), dtype=np.int8),
+            (np.asarray(lrows, dtype=np.int64), np.asarray(lcols, dtype=np.int64)),
+        ),
+        shape=(n_messages, len(kept_labels)),
     )
 
     sp.save_npz(out_dir / "features.npz", features_matrix)
@@ -291,7 +312,7 @@ def prepare(
     (out_dir / "message_ids.json").write_text(json.dumps(message_ids, indent=2))
 
     return PrepareStats(
-        messages=len(messages),
+        messages=n_messages,
         vocab_size=len(vocab),
         labels_kept=len(kept_labels),
         labels_dropped=dropped,
