@@ -1,13 +1,21 @@
 # Deploying with Suga + AWS
 
-How to run gmail-smart-tagging on **Suga** (a BYOC control plane; here it runs
-containers on Suga-managed infra) as **two independent services** — the worker +
-ops HUD (§5) and the trainer + training HUD (§5b) — with model/config/eval
-artifacts in **S3**. The two share only the S3 bucket: the trainer publishes
-`current.json` + `eval/latest.json`, the worker polls and hot-reloads. GCP is
-used only for the Gmail API (OAuth) — no GCP infrastructure, and no cluster
-required. You can still retrain manually from your machine (`make train &&
-make publish`, §6) instead of running the trainer service.
+How to run gmail-smart-tagging's **worker + ops HUD** on **Suga** (a BYOC
+control plane; here it runs containers on Suga-managed infra), reading
+model/config/eval artifacts from **S3** (§5). New models are produced by the
+trainer, which is deployed **separately** — either retrained **manually** from
+any machine with the repo (`make train && make publish`, §6) or run as its own
+**trainer service** container on a general host (§5b). The worker and trainer
+share only the S3 bucket: the trainer publishes `current.json` + `eval/latest.json`,
+the worker polls and hot-reloads. GCP is used only for the Gmail API (OAuth) —
+no GCP infrastructure, and no cluster required.
+
+> **Why not the trainer on Suga too?** It was prototyped there, but Suga's model
+> suits steady long-running web services (like the worker) better than the
+> trainer's bursty, occasionally CPU/memory-heavy `fit`/`tune` runs. Run the
+> trainer where a batch-ish workload fits — a homelab box, an EC2 instance, ECS,
+> or just your laptop on demand — or skip the service entirely and retrain
+> manually (§6). See [`trainer-service/SPEC.md`](./trainer-service/SPEC.md).
 
 Architecture and the decisions behind it are in
 [`cloud-migration/PROGRESS.md`](./cloud-migration/PROGRESS.md) (read the
@@ -15,20 +23,20 @@ Architecture and the decisions behind it are in
 superseded GCP design). For local / single-host Docker, see [`setup.md`](./setup.md).
 
 ```
- Trainer service (Suga, 1 replica) ─ publish (boto3) ─▶ s3://BUCKET/models/current.json ─poll(ETag)─▶ Worker + HUD
-   HUD: trigger runs / self-schedule              s3://BUCKET/eval/latest.json    ──read──▶          (Suga service, 1 replica)
-   (or you, local: make train && make publish)    s3://BUCKET/config/config.yml   ──read(boot)──▶
-                                                                                   Worker ── poll history ──▶ Gmail
-   trainer write key (S3 write) ─▶                 worker read key (S3 read) ──▶   Worker state (cursor + deadletter)
-   trainer → Gmail (pull-data)                                                    ──▶ Suga volume at /app/data
+ Trainer (general host or laptop) ─ publish (boto3) ─▶ s3://BUCKET/models/current.json ─poll(ETag)─▶ Worker + HUD
+   §5b service HUD: trigger / schedule           s3://BUCKET/eval/latest.json    ──read──▶          (Suga service, 1 replica)
+   or you, local: make train && make publish     s3://BUCKET/config/config.yml   ──read(boot)──▶
+                                                                                  Worker ── poll history ──▶ Gmail
+   trainer write key (S3 write) ─▶                worker read key (S3 read) ──▶   Worker state (cursor + deadletter)
+   trainer → Gmail (pull-data)                                                   ──▶ Suga volume at /app/data
 ```
 
-Transport is **polling** (no Pub/Sub, no watch-renewer). Each service reaches S3
-with its own scoped IAM **access key** (Suga runs them outside any cluster, so
-IRSA isn't available) — the worker read-only, the trainer write to `models/* +
-eval/*`. The trainer publishes `current.json`; the worker hot-reloads on the
-ETag change. (For manual retrains, `make publish` writes with your own AWS
-identity instead — §6.)
+Transport is **polling** (no Pub/Sub, no watch-renewer). Each side reaches S3
+with its own scoped IAM **access key** — the worker read-only, the publisher
+(trainer service or your CLI identity) write to `models/* + eval/*`. The Suga
+worker runs outside any cluster, so IRSA isn't available; it uses an access key
+injected as Suga env. Whoever publishes overwrites `current.json`; the worker
+hot-reloads on the ETag change.
 
 Substitute throughout:
 
@@ -53,10 +61,12 @@ Substitute throughout:
   `GST_GMAIL_TOKEN` env var; local training reads `secrets/gmail-token.json`.
 - A working local `make verify`.
 
-> **Two ways to retrain.** Run the **trainer service** (§5b) — a second Suga
-> container with its own HUD that triggers runs and can self-schedule them — or
-> retrain **manually** from your machine (`make train && make publish`, §6). No
-> cluster either way. If you only ever retrain manually, skip §5b.
+> **Two ways to retrain.** Retrain **manually** from your machine (`make train
+> && make publish`, §6) — the simplest path, and the recommended default — or
+> run the **trainer service** (§5b): a container with its own HUD that triggers
+> runs and can self-schedule them, deployed on a general container host (not
+> Suga — see the note above). No cluster either way. If you only ever retrain
+> manually, skip §5b.
 
 ---
 
@@ -137,7 +147,7 @@ bucket, so a leak is low-blast-radius — but **rotate it periodically** (re-run
 retrain:
 
 - **Trainer service (§5b):** a dedicated `gst-trainer` IAM user + write access
-  key, injected as the service's Suga env. Set up there.
+  key (or an instance/task role), injected as the service's env. Set up there.
 - **Manual retrains (§6):** just *your own* AWS identity. If your CLI user is an
   admin you're already done; otherwise attach the trainer policy to your user:
 
@@ -224,7 +234,7 @@ re-checked. Sign in at `https://HOST/`.
 
 ## 5b. Deploy the Trainer service (optional)
 
-A second, independent Suga service: the **trainer HUD + API** (the
+A second, independent service: the **trainer HUD + API** (the
 `gmail-smart-tagging-trainer` image). From its HUD you trigger any pipeline step,
 the full `train`, `eval`, `publish`/promote, or one-click `train+publish`, and
 watch runs live; it can also self-schedule retrains. It shares nothing with the
@@ -232,19 +242,31 @@ worker except the S3 bucket — it **writes** `models/current.json` +
 `eval/latest.json`, which the worker polls and hot-reloads. Skip this section if
 you only retrain manually (§6).
 
+> **Run this off Suga.** Unlike the worker, deploy the trainer on a **general
+> container host** — a homelab box, an EC2 instance (a `t4g.small`+ is plenty),
+> ECS, or any PaaS that's comfortable with a bursty CPU/memory workload. Suga's
+> model favors steady long-running services, not the trainer's occasional heavy
+> `fit`/`tune` runs. The steps below are host-agnostic — wherever you run a
+> container, supply the env vars and a persistent directory for run state.
+
 - **Image:** the trainer image (or build `Dockerfile.trainer` from GitHub).
 - **Replicas:** `1` (single-writer run state).
 - **Resources:** size for the `fit`/`tune` peak — the container is idle most of
-  the time but needs the headroom to train. It stays running to serve the HUD.
-- **Volume:** a small Suga-managed volume mounted at `/app/runs` (run history +
-  full per-run logs, last 20 runs), pointed to by `GST_TRAINER_DATA_DIR`.
+  the time but needs the headroom (CPU + memory) to train. It stays running to
+  serve the HUD.
+- **Volume:** a small persistent volume / host directory mounted at `/app/runs`
+  (run history + full per-run logs, last 20 runs), pointed to by
+  `GST_TRAINER_DATA_DIR`.
 - **Health check:** `GET /healthz` on port `8080` (unauthenticated).
-- **Public URL:** note the HTTPS hostname → `TRAINER_HOST`.
+- **Public URL:** put it behind HTTPS (a reverse proxy / load balancer with TLS)
+  and note the hostname → `TRAINER_HOST`. The Google sign-in below needs a
+  stable HTTPS origin.
 
 **IAM — the trainer needs S3 *write*.** Give it a scoped access key
-(`deploy/iam/trainer-policy.json`, write `models/* eval/*`), injected as Suga
-*Sensitive* env. This is the publishing identity that, for manual retrains,
-would otherwise be your own CLI user (§3).
+(`deploy/iam/trainer-policy.json`, write `models/* eval/*`), injected as the
+container's env via your host's secret mechanism (or, on EC2/ECS, an instance
+role / task role instead of a static key). This is the publishing identity that,
+for manual retrains, would otherwise be your own CLI user (§3).
 
 ```bash
 aws iam create-user --user-name gst-trainer
@@ -283,7 +305,7 @@ tick runs `train+publish` unless a run is already active (then it's skipped +
 logged).
 
 > **Egress:** the trainer calls `googleapis.com` (Gmail pull + OAuth) and the S3
-> endpoint. If Suga sandboxes outbound traffic, allowlist those.
+> endpoint. If your host sandboxes outbound traffic, allowlist those.
 
 ---
 
@@ -351,4 +373,4 @@ you trust).
 - **Retrain:** trainer HUD (§5b) — trigger a run, or set `GST_TRAINER_SCHEDULE`
   for hands-off retrains — or `make train && make publish` locally (§6).
 - **Rotate the trainer's AWS write key:** `aws iam create-access-key` for
-  `gst-trainer`, update its Suga *Sensitive* env, delete the old key.
+  `gst-trainer`, update its env on the trainer host, delete the old key.

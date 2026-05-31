@@ -3,22 +3,41 @@
 > Feature spec. The project master spec is [`/SPEC.md`](../../SPEC.md); the cloud
 > topology this slots into is [`docs/deploy-suga-aws.md`](../deploy-suga-aws.md)
 > and [`docs/cloud-migration/PROGRESS.md`](../cloud-migration/PROGRESS.md).
+>
+> **Deployment-target change (2026-05-31).** As first drafted, this spec put the
+> trainer on Suga as a second container. In practice Suga fits the worker's steady
+> long-running load, not the trainer's bursty `fit`/`tune` runs, so the trainer
+> now deploys on a **general container host** (homelab / EC2 / ECS / any PaaS) —
+> and running it at all is optional: the floor is still manual
+> `make train && make publish`. Only the worker + ops HUD runs on Suga. The body
+> below has been reconciled to this; the EKS-CronJob history is kept as a record.
+> Current deploy steps live in [`deploy-suga-aws.md`](../deploy-suga-aws.md) §5b.
 
 ## Objective
 
-Turn model training from a laptop-only batch chore (and the abandoned EKS
-CronJob path) into a **standalone, always-on Trainer service** with its own
-control HUD, deployable to Suga as a second container alongside the Worker.
+Give model training an optional **standalone Trainer service** with its own
+control HUD — a second container alongside the Worker — without giving up the
+laptop-only `make train && make publish` path it replaces for those who want it.
 
-**Why.** Training is today either run manually from a developer machine
+**Why.** Training was either run manually from a developer machine
 (`make train && make publish`) or, in the superseded design, as a Kubernetes
 `CronJob` triggered from the Worker HUD via the k8s API. That k8s coupling
 (`src/ui/training/trainerControl.ts`, `deploy/cron-train.yaml`,
-`deploy/rbac-trainer-trigger.yaml`, the `GST_TRAIN_CRONJOB` gate) is the only
+`deploy/rbac-trainer-trigger.yaml`, the `GST_TRAIN_CRONJOB` gate) was the only
 reason this project ever needed a cluster — and a cluster is ~$100/mo idle for a
 weekly job. The user wants an interactive control surface for training, which is
-fundamentally a *service*, not a batch job. A long-running container with an
-HTTP API + HUD answers that need with no Kubernetes at all.
+fundamentally a *service*, not a batch job. A container with an HTTP API + HUD
+answers that need with no Kubernetes at all.
+
+**"Service" doesn't mean "always-on on Suga."** Two things have to hold apart
+here. (1) *Where it runs:* not Suga — Suga is sized for the worker's steady load,
+and the trainer's occasional heavy `fit`/`tune` runs belong on a general host
+(homelab / EC2 / ECS) where a bursty workload is cheap or free. (2) *How long it
+runs:* the HUD wants the container up to be reachable, and the in-process
+scheduler needs it up to fire, but neither is mandatory — run it on demand for an
+interactive session, leave it up if you want scheduled retrains, or skip the
+service entirely and stay on `make train && make publish`. The service is the
+*convenience*, not the only road; the manual path remains the floor.
 
 **Primary user.** The repository owner (single operator), same person who uses
 the Worker HUD.
@@ -31,8 +50,8 @@ No shared process, no shared volume, no direct API between the two services.
 
 **Success looks like:**
 
-- A `Dockerfile.trainer`-based service runs as a single always-on Suga container
-  and serves a HUD at its own public HTTPS URL, behind Google sign-in.
+- A `Dockerfile.trainer`-based service runs as a single container on a general
+  host and serves a HUD at its own public HTTPS URL, behind Google sign-in.
 - From the HUD the operator can: run the full pipeline end-to-end; run any
   individual step; review eval metrics; promote (publish) a trained model; or
   one-click train-and-publish — and watch run status + logs live.
@@ -101,7 +120,7 @@ training/                      → existing ML pipeline package (UNCHANGED)
     runs.py                    → RunManager: single-active-run lock, subprocess spawn, status, log capture
     operations.py              → the fixed operation→make-target allowlist + VERSION validation
     scheduler.py               → APScheduler wiring (cron cadence → train+publish)
-    history.py                 → run-history + log persistence to the Suga volume
+    history.py                 → run-history + log persistence to the host volume
     templates/                 → Jinja2 HUD templates
     static/                    → HUD CSS + polling JS
     tests/                     → pytest: routes, auth guard, RunManager, operations, scheduler, validation
@@ -117,8 +136,9 @@ docs/trainer-service/SPEC.md   → this file
 `GST_TRAIN_CRONJOB` gate + `@kubernetes/client-node` dependency. `registerEvalRoutes`
 and the Worker HUD's read-only eval tab **stay**.
 
-Run state/history persist to a Suga-managed volume (e.g. `/app/runs`): a
-`history.jsonl` index plus one log file per run, so status survives restarts.
+Run state/history persist to a persistent volume on the trainer host (e.g.
+`/app/runs`): a `history.jsonl` index plus one log file per run, so status
+survives restarts.
 
 ## Code Style
 
@@ -263,8 +283,9 @@ adjacent and warrants real per-user auth, not just network controls.
    `trainerControl.ts` / `cron-train.yaml` / `rbac-trainer-trigger.yaml` /
    `GST_TRAIN_CRONJOB` / `@kubernetes/client-node` are gone, and `make verify`
    is green.
-9. `docs/deploy-suga-aws.md` gains a "Deploy the Trainer service" section and the
-   manual-only framing in §6/§6a is updated to point at the service.
+9. `docs/deploy-suga-aws.md` gains a "Deploy the Trainer service" section (§5b,
+   off-Suga) and its retrain framing presents the manual path (§6) and the service
+   as the two supported options.
 
 ## Resolved Decisions
 

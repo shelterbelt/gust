@@ -1,4 +1,4 @@
-# gmail-smart-tagging
+# GuST: Gmail Smart Tagging
 
 A personal Gmail auto-tagging service. It watches a single Gmail account and
 applies multi-label classification to incoming mail using a **custom-trained,
@@ -11,9 +11,10 @@ third-party LLM or inference API is called at runtime.
 - **Additive and conservative.** New mail gets labels applied additively — the
   worker never removes a label and never re-applies one already present. Labels
   whose tuned precision falls below the floor are simply not applied.
-- **Runs anywhere.** Bare-metal, a single Docker host, or a Suga + AWS split.
-  Notifications via plain polling (default; no GCP infra) or Cloud Pub/Sub
-  (opt-in, lower latency).
+- **Runs anywhere.** Bare-metal, a single Docker host, or a cloud split — the
+  worker on a PaaS (e.g. Suga) with artifacts in S3, the trainer on a general
+  container host. Notifications via plain polling (default; no GCP infra) or
+  Cloud Pub/Sub (opt-in, lower latency).
 
 ## How it works
 
@@ -48,15 +49,18 @@ npm start                    # worker (dryRun: true until you trust it)
 ## Deployment
 
 - **Single host (bare-metal / Docker / AWS):** [`docs/setup.md`](docs/setup.md).
-- **Suga + AWS (worker + HUD and trainer + HUD as two Suga services, S3 artifacts):**
+- **Cloud split (worker + HUD on a PaaS such as Suga, S3 artifacts; trainer
+  retrained manually or run as its own container on a general host — not Suga):**
   [`docs/deploy-suga-aws.md`](docs/deploy-suga-aws.md).
 
 ## Operations web UI (optional)
 
 An opt-in browser console embedded in the worker (`GST_UI_ENABLED=true`):
 monitoring dashboard, deadletter inspect/retry, on-demand reclassify + watch
-registration, a runtime `dryRun` toggle, and (when the worker runs in-cluster)
-training control. Google sign-in, restricted to an email allowlist. Setup in
+registration, a runtime `dryRun` toggle, and a display-only Training tab (eval
+metrics, plus the trainer's run history when `GST_RUNS_URI` is set). Triggering
+retrains lives in the separate **trainer service** (its own HUD), not the worker.
+Google sign-in, restricted to an email allowlist. Setup in
 [`docs/setup.md`](docs/setup.md) ("Operations web UI"); production specifics in
 [`docs/deploy-suga-aws.md`](docs/deploy-suga-aws.md) §5.
 
@@ -87,7 +91,7 @@ training/       Python training pipeline (pull → prepare → train → tune �
 web/            React + Vite ops-UI SPA
 models/         Exported model artifacts (model-v{N}.json); example.json fixture
 config/         config.example.yml (copy to config.yml)
-deploy/         EKS trainer CronJob + RBAC + IAM policies (deploy/iam/)
+deploy/         Scoped IAM policies for the S3 bucket (deploy/iam/)
 docs/           setup.md, deploy-suga-aws.md, cloud-migration/, web-ui/
 SPEC.md         System specification
 ```
@@ -107,3 +111,9 @@ This repository was developed using the
 [agent-skills](https://github.com/addyosmani/agent-skills) workflow scaffolding
 (spec → plan → build → verify → review → ship); those skills, commands, and
 agent personas live under `.agents/` and `skills/`.
+
+---
+
+AI Acknowledgement: I used AI tooling extensively to implement this project.
+
+_Copyright © 2026 [Mark Johnson](https://markallenjohnson.com)_
