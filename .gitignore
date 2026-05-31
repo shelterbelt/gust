@@ -2,5 +2,33 @@
 node_modules/
 .env
 .env.*
+!.env.*.example
 *.log
 .claude/.simplify-ignore-cache/
+
+# TypeScript build output
+dist/
+
+# Vite SPA build output (produced in the worker image)
+web/dist/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.ruff_cache/
+
+# Project data and exported model artifacts
+data/
+models/*
+!models/README.md
+!models/example.json
+
+# Secrets — never commit
+secrets/*
+!secrets/.gitkeep
+
+# Local runtime config (the example.yml is the committed template)
+config/config.yml
+config/config.*.yml

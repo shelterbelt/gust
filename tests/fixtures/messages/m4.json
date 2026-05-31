@@ -1,0 +1,20 @@
+{
+  "id": "m4",
+  "threadId": "t4",
+  "labelIds": ["Label_PROMO"],
+  "snippet": "Big Sale",
+  "payload": {
+    "mimeType": "text/html",
+    "headers": [
+      { "name": "From", "value": "Marketing Team <marketing@example.com>" },
+      { "name": "Subject", "value": "Big Sale this weekend" },
+      { "name": "Date", "value": "Mon, 17 May 2026 13:00:00 +0000" }
+    ],
+    "body": {
+      "size": 180,
+      "data": "PGh0bWw-PGJvZHk-PGgxPkJpZyBTYWxlITwvaDE-PHA-NTAlIG9mZiBldmVyeXRoaW5nIHRoaXMgd2Vla2VuZC4gPGEgaHJlZj0iaHR0cDovL2V4YW1wbGUuY29tIj5TaG9wIG5vdzwvYT4uPC9wPjxzY3JpcHQ-YWxlcnQoMSk8L3NjcmlwdD48L2JvZHk-PC9odG1sPg"
+    }
+  },
+  "historyId": "1003",
+  "internalDate": "1747486800000"
+}

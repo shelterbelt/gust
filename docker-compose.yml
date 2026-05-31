@@ -1,0 +1,50 @@
+# Compose file for gmail-smart-tagging.
+#
+# Single service, two roles:
+#   - `docker compose up` runs the long-lived worker (npm start).
+#   - `docker compose run --rm gst <command>` invokes one-shots in the
+#     same image: training, gmail:watch, reclassify, etc.
+#
+# All persistent state — OAuth token, training cache, runtime history
+# cursor, model artifacts — lives on host bind mounts so it survives image
+# rebuilds and container restarts.
+
+services:
+  gst:
+    build: .
+    image: gmail-smart-tagging:latest
+    container_name: gmail-smart-tagging
+    # No platform pin — this local image builds natively for the host. The
+    # deployed images (Dockerfile.worker / Dockerfile.trainer) are amd64.
+    restart: unless-stopped
+    ports:
+      - "8080:8080"  # GET /healthz
+    volumes:
+      # OAuth token. Writable so Python can persist refreshed tokens.
+      # Not needed if you supply the token via GST_GMAIL_TOKEN below — drop
+      # this line for a file-free, secret-manager-friendly deploy.
+      - ./secrets:/app/secrets
+      # Training-data cache + runtime cursor + deadletter log.
+      - ./data:/app/data
+      # Model artifacts. The runtime watches models/current.json; promoting
+      # a new model = `ln -sfn model-v2.json models/current.json` on the
+      # host, picked up via fs.watch.
+      - ./models:/app/models
+      # Concrete config.yml from the host (the example.yml is baked in).
+      # Read-only — edits happen on the host, container restarts to apply.
+      - ./config:/app/config:ro
+    environment:
+      # Pin the config path so the entrypoint doesn't fall back to defaults.
+      GST_CONFIG: /app/config/config.yml
+      # Optional: supply the OAuth token inline instead of mounting ./secrets.
+      # Set GST_GMAIL_TOKEN in your shell or an .env file to the contents of
+      # secrets/gmail-token.json. When set it overrides paths.secrets.
+      # GST_GMAIL_TOKEN: ${GST_GMAIL_TOKEN}
+      # Optional: enable the embedded ops web UI (see docs/setup.md "Operations
+      # web UI"). Needs a Google OAuth Web client. The image already builds the
+      # SPA, so only these env vars are required:
+      # GST_UI_ENABLED: "true"
+      # GST_UI_PUBLIC_URL: http://localhost:8080
+      # GST_UI_OAUTH_CLIENT_ID: ${GST_UI_OAUTH_CLIENT_ID}
+      # GST_UI_OAUTH_CLIENT_SECRET: ${GST_UI_OAUTH_CLIENT_SECRET}
+      # GST_UI_SESSION_SECRET: ${GST_UI_SESSION_SECRET}

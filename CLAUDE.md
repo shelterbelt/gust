@@ -1,6 +1,7 @@
-# agent-skills
+# gmail-smart-tagging
 
-```TODO: after installation of template, provide repository description```
+a personal Gmail auto-tagging service that watches a single Gmail account and applies multi-label classification to incoming mail using a custom-trained, classical-ML model
+
 
 ## Project Structure
 

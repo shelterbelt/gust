@@ -1,0 +1,18 @@
+{
+  "addr:orders@amazon.com": 1,
+  "dom:amazon.com": 1,
+  "tok:for": 1,
+  "tok:has": 1,
+  "tok:order": 3,
+  "tok:shipped": 2,
+  "tok:thank": 1,
+  "tok:total": 1,
+  "tok:tracking": 1,
+  "tok:ups": 1,
+  "tok:usd": 1,
+  "tok:via": 1,
+  "tok:was": 1,
+  "tok:you": 1,
+  "tok:your": 3,
+  "tok:z999aa10123456784": 1
+}

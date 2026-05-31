@@ -1,0 +1,53 @@
+.msg {
+  color: var(--muted, #6b7280);
+}
+.msg.error {
+  color: #b91c1c;
+}
+
+.dl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.dl-table th,
+.dl-table td {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  vertical-align: top;
+}
+
+.dl-table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #6b7280);
+}
+
+.dl-err {
+  max-width: 28rem;
+  color: #b91c1c;
+  font-family: ui-monospace, monospace;
+  font-size: 0.82rem;
+}
+
+.dl-actions {
+  display: flex;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.dl-actions button {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.dl-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

@@ -1,0 +1,16 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadArtifacts",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": [
+        "arn:aws:s3:::BUCKET/config/*",
+        "arn:aws:s3:::BUCKET/models/*",
+        "arn:aws:s3:::BUCKET/eval/*",
+        "arn:aws:s3:::BUCKET/runs/*"
+      ]
+    }
+  ]
+}

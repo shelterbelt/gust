@@ -1,0 +1,27 @@
+{
+  "id": "m1",
+  "threadId": "t1",
+  "labelIds": ["Label_RECEIPT"],
+  "snippet": "Thank you for your order",
+  "payload": {
+    "mimeType": "multipart/alternative",
+    "headers": [
+      { "name": "From", "value": "Amazon Orders <orders@amazon.com>" },
+      { "name": "Subject", "value": "Your order has shipped" },
+      { "name": "Date", "value": "Mon, 17 May 2026 10:00:00 +0000" }
+    ],
+    "body": { "size": 0 },
+    "parts": [
+      {
+        "mimeType": "text/plain",
+        "headers": [{ "name": "Content-Type", "value": "text/plain; charset=UTF-8" }],
+        "body": {
+          "size": 110,
+          "data": "VGhhbmsgeW91IGZvciB5b3VyIG9yZGVyICMxMjM0NS4gWW91ciBvcmRlciB0b3RhbCB3YXMgNDIuOTkgVVNELiBTaGlwcGVkIHZpYSBVUFMgdHJhY2tpbmcgMVo5OTlBQTEwMTIzNDU2Nzg0Lg"
+        }
+      }
+    ]
+  },
+  "historyId": "1000",
+  "internalDate": "1747476000000"
+}

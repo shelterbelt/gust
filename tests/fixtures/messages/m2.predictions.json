@@ -1,0 +1,30 @@
+{
+  "modelPath": "models/example.json",
+  "predictions": [
+    {
+      "labelId": "Label_NEWSLETTER",
+      "score": 0.5787991555458355,
+      "applied": true
+    },
+    {
+      "labelId": "Label_RECEIPT",
+      "score": 0.10909682119561293,
+      "applied": false
+    },
+    {
+      "labelId": "Label_SOCIAL",
+      "score": 0.07242648536151773,
+      "applied": false
+    },
+    {
+      "labelId": "Label_WORK",
+      "score": 0.12455335818741645,
+      "applied": false
+    },
+    {
+      "labelId": "Label_PERSONAL",
+      "score": 0.09112296101485616,
+      "applied": false
+    }
+  ]
+}

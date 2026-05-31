@@ -1,0 +1,69 @@
+# gmail-smart-tagging runtime configuration.
+#
+# Copy this file to config/config.yml and edit. The runtime loads
+# config/config.yml by default; override with the GST_CONFIG env var.
+
+gmail:
+  # The Gmail account being watched. Must match the account that completed
+  # the OAuth flow (`python -m training.auth`).
+  account: you@example.com
+
+# How the worker learns about new mail.
+#
+# kind=poll:   The worker calls users.history.list every intervalSeconds.
+#              No GCP infrastructure beyond the OAuth client — fine for
+#              non-GCP hosts (AWS, homelab). Latency = poll interval.
+#              This is the default; omit the block entirely to get poll/60s.
+# kind=pubsub: Gmail publishes to a Cloud Pub/Sub topic; the worker holds
+#              a streaming pull subscription. Latency ~seconds. Requires
+#              GCP Pub/Sub setup (see docs/setup.md).
+notification:
+  kind: poll
+  # Seconds between users.history.list polls. Defaults to 60 if omitted.
+  intervalSeconds: 60
+
+# --- Pub/Sub alternative (uncomment + remove the poll block above) ---
+# notification:
+#   kind: pubsub
+#   projectId: your-gcp-project-id   # GCP project hosting the topic
+#   topic: gmail-watch               # topic Gmail publishes to
+#   subscription: gmail-watch-pull   # pull subscription the runtime holds open
+
+paths:
+  # Active model artifact (typically a symlink to models/model-v{N}.json).
+  model: models/current.json
+  # Training-data cache directory (populated by `make pull-data`).
+  data: data
+  # Runtime state directory (last processed Gmail historyId, etc.).
+  state: data/state
+  # OAuth refresh-token file shared between the Python trainer and the TS
+  # runtime. Written by `python -m training.auth`; read-only on the TS side.
+  # OPTIONAL: omit this line entirely if you supply the token inline via the
+  # GST_GMAIL_TOKEN env var instead (see docs/setup.md "Credentials via env").
+  secrets: secrets/gmail-token.json
+
+logging:
+  # One of: debug, info, warn, error.
+  level: info
+
+# If true, the pipeline runs end-to-end but logs would-be label
+# applications instead of calling Gmail's modifyLabels. Flip this to false
+# only after a dry-run window you trust.
+dryRun: true
+
+# --- Cloud deploy (Suga + AWS) — env vars, not config keys ------------------
+# All opt-in; unset = the local-path behavior above. See docs/deploy-suga-aws.md.
+#   GST_CONFIG=s3://BUCKET/config/config.yml         pull this file from a bucket at boot
+#   GST_MODEL_URI=s3://BUCKET/models/current.json    mirror + hot-reload the model
+#   GST_EVAL_URI=s3://BUCKET/eval/latest.json         show eval metrics in the UI (worker; optional)
+#   GST_GMAIL_TOKEN='{...}'                           OAuth token inline (omit paths.secrets)
+#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION   worker S3 read creds (Suga)
+#   GST_ARTIFACTS_BUCKET=BUCKET                       trainer publish target (trainer only)
+#   GST_MODEL_POLL_SECONDS=30                         model poll cadence (optional)
+#
+# --- Operations web UI (opt-in; unset = no UI) — see docs/deploy-suga-aws.md ---
+#   GST_UI_ENABLED=true                               mount the embedded ops console
+#   GST_UI_PUBLIC_URL=https://HOST                    origin; /auth/callback derived from it
+#   GST_UI_OAUTH_CLIENT_ID / GST_UI_OAUTH_CLIENT_SECRET   Google OAuth Web client
+#   GST_UI_SESSION_SECRET=<≥32 chars>                 signs the session cookie
+#   GST_UI_ALLOWED_EMAILS=a@x.com,b@y.com             optional; defaults to gmail.account

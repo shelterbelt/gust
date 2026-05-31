@@ -1,0 +1,14 @@
+{
+  "//": "Production build for the worker image: compiles only src/ with src as",
+  "//2": "the root, so the entrypoint is dist/main.js (not dist/src/main.js) and",
+  "//3": "no test code or vitest/eslint configs are emitted. See Dockerfile.worker.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "sourceMap": false,
+    "declaration": false
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", ".venv", "tests"]
+}
