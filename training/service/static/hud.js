@@ -119,10 +119,14 @@ function init() {
   document.querySelectorAll("button.op").forEach((b) => {
     b.addEventListener("click", () => trigger(b.dataset.op));
   });
-  $("#logout").addEventListener("click", async () => {
-    await api("/auth/logout", { method: "POST" });
-    window.location = "/auth/login";
-  });
+  // The sign-out button is absent when auth is disabled (GST_TRAINER_UI_AUTH=none).
+  const logout = $("#logout");
+  if (logout) {
+    logout.addEventListener("click", async () => {
+      await api("/auth/logout", { method: "POST" });
+      window.location = "/auth/login";
+    });
+  }
   refresh();
   timer = setInterval(refresh, POLL_MS);
 }

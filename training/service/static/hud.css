@@ -345,7 +345,9 @@ button.op:focus-visible {
 /* ---------- Active run banner ---------- */
 
 .active {
-  padding: 0.6rem 0.85rem;
+  /* Left padding matches the run pills so the running-state accent bar (below)
+     doesn't shift the text between idle and running. */
+  padding: 0.6rem 0.85rem 0.6rem 1.2rem;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface-raised);
@@ -355,9 +357,9 @@ button.op:focus-visible {
 
 .active.running {
   border-color: var(--accent-soft);
-  border-left: 16px solid var(--accent-soft);
   color: var(--accent);
   background: rgba(74, 110, 79, 0.10);
+  box-shadow: inset 12px 0 0 0 var(--accent-soft), var(--shadow-sm);
 }
 
 .active.idle {
@@ -392,7 +394,8 @@ button.op:focus-visible {
 }
 
 .run {
-  padding: 0.5rem 0.65rem;
+  /* Left padding clears the inset status bar below. */
+  padding: 0.5rem 0.65rem 0.5rem 1.2rem;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface-raised);
@@ -405,20 +408,23 @@ button.op:focus-visible {
   background: var(--chip-bg);
 }
 
+/* Status accent as an inset bar rather than a thick border-left: a border wider
+   than the corner radius renders a tapered "doubled" seam at the rounded
+   corners, whereas an inset shadow is clipped cleanly to the pill's radius. */
 .run.succeeded {
-  border-left: 16px solid var(--ok);
+  box-shadow: inset 12px 0 0 0 var(--ok);
 }
 
 .run.failed {
-  border-left: 16px solid var(--fail);
+  box-shadow: inset 12px 0 0 0 var(--fail);
 }
 
 .run.cancelled {
-  border-left: 16px solid var(--muted);
+  box-shadow: inset 12px 0 0 0 var(--muted);
 }
 
 .run.active {
-  border-left: 16px solid var(--accent-soft);
+  box-shadow: inset 12px 0 0 0 var(--accent-soft);
 }
 
 /* ---------- Eval metrics ---------- */

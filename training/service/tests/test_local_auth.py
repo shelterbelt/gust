@@ -36,6 +36,13 @@ def test_hud_renders_without_login_redirect() -> None:
     assert "text/html" in res.headers["content-type"]
 
 
+def test_hud_hides_identity_and_signout_when_auth_disabled() -> None:
+    # No real user in none mode, so the header omits the email + Sign out button.
+    body = _client().get("/").text
+    assert "Sign out" not in body
+    assert "local@localhost" not in body
+
+
 def test_login_stub_redirects_home() -> None:
     res = _client().get("/auth/login", follow_redirects=False)
     assert res.status_code in (302, 307)

@@ -18,10 +18,12 @@
         <p class="app-brand-tagline">Gmail Smart Tagging</p>
       </div>
     </div>
+    {% if auth_enabled %}
     <div class="app-header-meta">
       <span class="app-header-email">{{ email }}</span>
       <button id="logout" class="app-header-logout" type="button">Sign out</button>
     </div>
+    {% endif %}
   </header>
 
   <main class="app-main">

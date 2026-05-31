@@ -188,6 +188,7 @@ def create_app(
             "index.html",
             {
                 "email": email,
+                "auth_enabled": settings.auth_mode != AUTH_NONE,
                 "operation_groups": OPERATION_GROUPS,
                 "default_version": datetime.now(UTC).strftime("%Y%m%d"),
             },

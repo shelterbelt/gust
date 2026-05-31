@@ -63,3 +63,6 @@ def test_hud_renders_for_authenticated_operator() -> None:
     # the version input and the polling script are present
     assert "version" in body.lower()
     assert "/static/hud.js" in body
+    # in oauth mode the identity + sign-out control are shown
+    assert "Sign out" in body
+    assert "operator@example.com" in body
