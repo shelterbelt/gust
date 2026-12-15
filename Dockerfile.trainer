@@ -8,10 +8,10 @@
 # so `make` and the prebuilt venv must both be present. See docs/trainer-service/
 # and docs/deploy-suga-aws.md.
 #
-# Full bookworm (not slim) so scikit-learn/scipy OpenMP runtime libs are present.
-# Pinned amd64 for the deploy target.
+# Full trixie (not slim) so scikit-learn/scipy OpenMP runtime libs are present.
+# Pinned amd64 for the deploy target. trixie ships OpenSSL 3.5 (hybrid ML-KEM TLS).
 
-FROM --platform=linux/amd64 python:3.11-bookworm
+FROM --platform=linux/amd64 python:3.11-trixie
 WORKDIR /app
 
 RUN apt-get update \
