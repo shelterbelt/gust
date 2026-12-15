@@ -1,6 +1,6 @@
 {
   "name": "gust",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Personal Gmail auto-tagging service using a custom-trained multi-label classifier.",
   "type": "module",
