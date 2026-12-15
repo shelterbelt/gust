@@ -1,6 +1,6 @@
 # gmail-smart-tagging container image.
 #
-# Single-image, dual-runtime: ships Node 22 + Python 3.11 so both the TS
+# Single-image, dual-runtime: ships Node 22 + Python 3.13 so both the TS
 # worker (`npm start`) and the Python training pipeline (`make train …`)
 # run in the same image. The runtime stays up via docker compose; training
 # is invoked on demand via `docker compose run --rm gst make train …`.
@@ -22,9 +22,9 @@
 # (Dockerfile.worker / Dockerfile.trainer) pin linux/amd64 for the Suga/EKS
 # target; here we build natively for the build host (arm64 Macs, arm64
 # EC2/t4g, or amd64 servers) to avoid emulation and platform-mismatch friction.
-FROM node:22-bookworm-slim
+FROM node:22-trixie-slim
 
-# Python 3.11 ships in Debian bookworm; matches requires-python in pyproject.toml.
+# Python 3.13 ships in Debian trixie, with OpenSSL 3.5 (hybrid ML-KEM TLS).
 # build-essential is needed only as a safety net — wheels exist for
 # numpy/scipy/scikit-learn on linux/amd64 and linux/arm64.
 RUN apt-get update \
