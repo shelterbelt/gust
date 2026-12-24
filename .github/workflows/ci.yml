@@ -40,14 +40,46 @@ jobs:
       - name: Build web
         run: npm run build:web
 
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # An exact version, so a new ruff release cannot turn the check red.
+      - name: Lint
+        run: pipx run ruff==0.17.8 check .
+
+  # Every image must still build. Each one is thrown away with the runner.
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [Dockerfile, Dockerfile.trainer, Dockerfile.worker]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: docker build -f "$DOCKERFILE" .
+
   # needs must name every other job in this workflow.
   ci-ok:
-    needs: [node]
+    needs: [node, python, images]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: shelterbelt/ci-workflows/gate@372f717111f80c1c035c94ce57c6d2b04f2c4bcb
+      - uses: shelterbelt/ci-workflows/gate@37d5b0d59d8818fab942920d2f3a9f2d9eefaab5
         with:
           needs: ${{ toJSON(needs) }}
