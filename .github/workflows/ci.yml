@@ -80,6 +80,6 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: shelterbelt/ci-workflows/gate@37d5b0d59d8818fab942920d2f3a9f2d9eefaab5
+      - uses: shelterbelt/ci-workflows/gate@v1
         with:
           needs: ${{ toJSON(needs) }}
