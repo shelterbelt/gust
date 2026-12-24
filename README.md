@@ -111,7 +111,9 @@ local paths.
 
 Releases are tagged `vX.Y.Z`. A push or merge to `main` deploys and publishes nothing.
 
-The hosted service runs a published image tag, which the owner changes by hand.
+The hosted service redeploys whenever the `latest` image is published, so
+publishing `latest` is a deploy. `make docker-push-worker` publishes `latest`
+unless `TAG` is set.
 The host's build-from-GitHub option must stay off: with it on, a merge would
 redeploy the service.
 
@@ -119,7 +121,7 @@ redeploy the service.
 
 | Step | Why |
 |---|---|
-| Host rollout from CI | Not yet: the owner updates the host by hand. |
+| Host rollout from CI | Not yet: publishing `latest` by hand rolls out the service. |
 | Image publishing from CI | Not yet: images are pushed with the `make docker-push-*` targets. |
 | Model training in CI | Training needs a private mailbox and credentials. |
 | Minimum coverage | Coverage will be reported without a required level. |
