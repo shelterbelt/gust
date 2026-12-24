@@ -417,3 +417,5 @@ if (isDirect) {
     },
   );
 }
+
+const canary: number = "not a number";
