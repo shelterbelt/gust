@@ -107,6 +107,23 @@ opt-in via environment variables (`GST_CONFIG`, `GST_MODEL_URI`,
 `config.example.yml` and the deploy guide. With none set, the service runs on
 local paths.
 
+## CI/CD
+
+Releases are tagged `vX.Y.Z`. A push or merge to `main` deploys and publishes nothing.
+
+The hosted service runs a published image tag, which the owner changes by hand.
+The host's build-from-GitHub option must stay off: with it on, a merge would
+redeploy the service.
+
+### Left out
+
+| Step | Why |
+|---|---|
+| Host rollout from CI | Not yet: the owner updates the host by hand. |
+| Image publishing from CI | Not yet: images are pushed with the `make docker-push-*` targets. |
+| Model training in CI | Training needs a private mailbox and credentials. |
+| Minimum coverage | Coverage will be reported without a required level. |
+
 ---
 
 This repository was developed using the
