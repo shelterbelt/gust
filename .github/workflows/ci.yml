@@ -1,7 +1,7 @@
 name: ci
 
 # The merge gate: ci-ok is the one check that says whether a change is good.
-# It builds and checks only. It never logs in to a registry or publishes an
+# It builds, tests and checks. It never logs in to a registry or publishes an
 # image, because publishing latest deploys the hosted service.
 on:
   pull_request:
@@ -39,6 +39,33 @@ jobs:
         run: npm run build:prod
       - name: Build web
         run: npm run build:web
+      # The source folders are named for coverage, so that a file no test
+      # touches still counts. A test file in a new place needs no change here.
+      - name: Test
+        id: test
+        run: >-
+          npm test --
+          --reporter=default --reporter=junit
+          --outputFile.junit="$RUNNER_TEMP/junit.xml"
+          --coverage.enabled --coverage.provider=v8 --coverage.reporter=lcovonly
+          --coverage.reportsDirectory="$RUNNER_TEMP/coverage"
+          --coverage.include='src/**' --coverage.include='web/src/**'
+      - name: Count the tests
+        if: ${{ !cancelled() }}
+        uses: shelterbelt/ci-workflows/test-count@v1
+        with:
+          format: junit
+          path: ${{ runner.temp }}/junit.xml
+          outcome: ${{ steps.test.outcome }}
+          label: node
+      - name: Keep the coverage file for the coverage job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-node
+          path: ${{ runner.temp }}/coverage/lcov.info
+          if-no-files-found: ignore
+          retention-days: 1
 
   python:
     runs-on: ubuntu-24.04
@@ -53,7 +80,9 @@ jobs:
       - name: Lint
         run: pipx run ruff==0.17.8 check .
 
-  # Every image must still build. Each one is thrown away with the runner.
+  # Every image must still build, and the worker must answer when it is started
+  # with invented settings and no network. Each image is thrown away with the
+  # runner.
   images:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -70,11 +99,33 @@ jobs:
       - name: Build image
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
-        run: docker build -f "$DOCKERFILE" .
+        run: docker build -f "$DOCKERFILE" -t gust-smoke .
+      - name: Start the image and ask for /healthz
+        if: matrix.dockerfile == 'Dockerfile.worker'
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: bash .github/scripts/smoke-image.sh "$DOCKERFILE" gust-smoke
+
+  # Runs no code from the change under test, so it alone may write a comment.
+  # A coverage figure never makes it fail.
+  coverage:
+    needs: [node, python]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shelterbelt/ci-workflows/coverage@v1
 
   # needs must name every other job in this workflow.
   ci-ok:
-    needs: [node, python, images]
+    needs: [node, python, images, coverage]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
