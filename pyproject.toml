@@ -1,4 +1,8 @@
 [tool.pytest.ini_options]
-testpaths = ["training/tests", "training/service/tests"]
-python_files = ["test_*.py"]
+testpaths = ["training"]
+python_files = ["test_*.py", "*_test.py"]
 addopts = "-ra"
+
+# Test files would count as covered code and raise the figure.
+[tool.coverage.run]
+omit = ["*/tests/*", "*/test_*.py", "*/*_test.py"]
