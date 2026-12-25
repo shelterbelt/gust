@@ -42,6 +42,8 @@ export class StandardHealthProvider implements HealthProvider {
 
 export function buildHealthApp(provider: HealthProvider): FastifyInstance {
   const app = Fastify({ logger: false });
-  app.get("/healthz", async () => provider.snapshot());
+  app.get("/healthz", async (_request, reply) =>
+    reply.code(503).send(await provider.snapshot()),
+  );
   return app;
 }

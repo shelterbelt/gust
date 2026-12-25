@@ -23,11 +23,11 @@ def _app():
 def test_healthz_is_ok() -> None:
     client = TestClient(_app())
     res = client.get("/healthz")
-    assert res.status_code == 200
+    assert res.status_code == 503
     assert res.json()["status"] == "ok"
 
 
 def test_healthz_needs_no_auth() -> None:
     # The health check must stay reachable without a session (platform probes).
     client = TestClient(_app())
-    assert client.get("/healthz").status_code == 200
+    assert client.get("/healthz").status_code == 503

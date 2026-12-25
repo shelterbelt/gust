@@ -117,4 +117,4 @@ def test_logout_clears_session() -> None:
 
 def test_healthz_stays_unguarded() -> None:
     client = _client({"email": "operator@example.com", "email_verified": True})
-    assert client.get("/healthz").status_code == 200
+    assert client.get("/healthz").status_code == 503

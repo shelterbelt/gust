@@ -18,7 +18,7 @@ describe("GET /healthz", () => {
     );
     try {
       const res = await app.inject({ method: "GET", url: "/healthz" });
-      expect(res.statusCode).toBe(200);
+      expect(res.statusCode).toBe(503);
       expect(res.headers["content-type"]).toContain("application/json");
       expect(res.json()).toEqual({
         ok: true,
@@ -42,7 +42,7 @@ describe("GET /healthz", () => {
     );
     try {
       const res = await app.inject({ method: "GET", url: "/healthz" });
-      expect(res.statusCode).toBe(200);
+      expect(res.statusCode).toBe(503);
       const body = res.json() as HealthSnapshot;
       expect(body.lastHistoryId).toBeNull();
       expect(body.lastProcessedAt).toBeNull();

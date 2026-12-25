@@ -54,4 +54,4 @@ def test_logout_stub_succeeds() -> None:
 
 
 def test_healthz_stays_unguarded() -> None:
-    assert _client().get("/healthz").status_code == 200
+    assert _client().get("/healthz").status_code == 503

@@ -121,7 +121,7 @@ def create_app(
     app.state.require_session = require_session
     app.state.runs = runs
 
-    @app.get("/healthz")
+    @app.get("/healthz", status_code=503)
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
