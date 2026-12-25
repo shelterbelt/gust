@@ -118,19 +118,21 @@ The host's build-from-GitHub option must stay off: with it on, a merge would
 redeploy the service.
 
 The `ci-ok` check type-checks and lints the TypeScript, builds the server and the
-web UI, lints the Python with ruff, and builds the three container images without
-publishing them. It is red when a step fails or a job is skipped. Merging to
-`main` needs a pull request with a green `ci-ok`.
+web UI, and lints the Python with ruff. It runs the TypeScript and Python test
+suites, states how many tests each ran, and shows their coverage in one figure.
+It builds the three container images without publishing them, then starts each
+one with invented settings and no network: each must answer `/healthz` with 200.
+It is red when a step fails or a job is skipped. Merging to `main` needs a pull
+request with a green `ci-ok`.
 
 ### Left out
 
 | Step | Why |
 |---|---|
-| Running the tests | Not yet: the check builds, type-checks and lints; the tests come next. |
 | Host rollout from CI | Not yet: publishing `latest` by hand rolls out the service. |
 | Image publishing from CI | Not yet: images are pushed with the `make docker-push-*` targets. |
 | Model training in CI | Training needs a private mailbox and credentials. |
-| Minimum coverage | Coverage will be reported without a required level. |
+| Minimum coverage | Coverage is reported without a required level. |
 
 ---
 

@@ -69,7 +69,7 @@ jobs:
 
   python:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -79,10 +79,40 @@ jobs:
       # An exact version, so a new ruff release cannot turn the check red.
       - name: Lint
         run: pipx run ruff==0.17.8 check .
+      # The version of the trainer image.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt pytest-cov==7.1.0
+      # Exit status 5 means no test was found, which is not a failure.
+      - name: Test
+        id: test
+        run: >-
+          pytest --junitxml="$RUNNER_TEMP/pytest.xml"
+          --cov=training --cov-report=lcov:"$RUNNER_TEMP/py.lcov"
+          || { rc=$?; [ "$rc" -eq 5 ]; }
+      - name: Count the tests
+        if: ${{ !cancelled() }}
+        uses: shelterbelt/ci-workflows/test-count@v1
+        with:
+          format: junit
+          path: ${{ runner.temp }}/pytest.xml
+          outcome: ${{ steps.test.outcome }}
+          label: python
+      - name: Keep the coverage file for the coverage job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-python
+          path: ${{ runner.temp }}/py.lcov
+          if-no-files-found: ignore
+          retention-days: 1
 
-  # Every image must still build, and the worker must answer when it is started
-  # with invented settings and no network. Each image is thrown away with the
-  # runner.
+  # Every image must still build, and must answer when it is started with
+  # invented settings and no network. Each image is thrown away with the runner.
   images:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -101,7 +131,6 @@ jobs:
           DOCKERFILE: ${{ matrix.dockerfile }}
         run: docker build -f "$DOCKERFILE" -t gust-smoke .
       - name: Start the image and ask for /healthz
-        if: matrix.dockerfile == 'Dockerfile.worker'
         env:
           DOCKERFILE: ${{ matrix.dockerfile }}
         run: bash .github/scripts/smoke-image.sh "$DOCKERFILE" gust-smoke

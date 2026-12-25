@@ -23,7 +23,9 @@ root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 
 # A new image gets its own entry here, so that it cannot go unstarted unnoticed.
 case "$dockerfile" in
-  Dockerfile.worker) kind=worker ;;
+  # Dockerfile runs the worker's code, so it takes the worker's settings.
+  Dockerfile | Dockerfile.worker) kind=worker ;;
+  Dockerfile.trainer) kind=trainer ;;
   *)
     echo "::error::smoke-image: no start check for ${dockerfile}; add one to .github/scripts/smoke-image.sh"
     exit 2
@@ -86,6 +88,26 @@ YAML
     )
     # Prints the status, or fails when nothing answers.
     probe=(node -e 'fetch("http://127.0.0.1:8080/healthz", { redirect: "manual", signal: AbortSignal.timeout(5000) }).then((r) => { console.log(r.status); process.exit(0); }, () => process.exit(1));')
+    ;;
+  trainer)
+    # No sign-in, so that no OAuth client or session secret is needed.
+    options=(-e GST_TRAINER_UI_AUTH=none)
+    # The same question in the image's own language. A redirect is not followed.
+    probe=(python3 -c '
+import urllib.error, urllib.request
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+try:
+    opener = urllib.request.build_opener(Stay)
+    print(opener.open("http://127.0.0.1:8080/healthz", timeout=5).status)
+except urllib.error.HTTPError as error:
+    print(error.code)
+')
     ;;
 esac
 
