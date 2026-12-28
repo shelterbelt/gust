@@ -125,6 +125,50 @@ one with invented settings and no network: each must answer `/healthz` with 200.
 It is red when a step fails or a job is skipped. Merging to `main` needs a pull
 request with a green `ci-ok`.
 
+### Security checks
+
+`ci-ok` also covers the job `security`, which reports on:
+
+- the TypeScript, Python and workflow code, read by CodeQL;
+- the packages of `package-lock.json` and `requirements.txt`, the latter
+  resolved for Python 3.11;
+- the three Dockerfiles and the three Compose files, and the shell scripts and
+  workflows;
+- on a pull request, what GitHub's dependency review knows about the packages
+  that the change adds.
+
+Secrets are checked by GitGuardian on pull requests and on pushes, and GitHub's
+push protection refuses a push that holds a secret it recognises.
+
+| When | What it compares with |
+|---|---|
+| Pull request | The base branch: only what the change brings counts as new. |
+| Push to `main` | The commit before the push, and the baseline for CodeQL. |
+| Mondays, and by hand (`security.yml`) | The baseline. All findings of `main` are listed. |
+
+The check turns red for a new finding of high, critical or unknown severity.
+For CodeQL that is a high or critical security severity, or the level error on a
+rule without one. Other findings are listed only. It is also red when a scan
+cannot run or be read, when an accepted finding has expired, and when
+GitGuardian does not report success. A push to `main` without a pull request is
+red until it has been scanned, see
+[a push without a pull request](https://github.com/shelterbelt/ci-workflows#a-push-without-a-pull-request).
+
+To accept a finding, add an entry to the list `accepted` in
+`.github/security-accept.json`. The report of a red run offers the line to paste:
+
+```json
+{"id": "<rule or advisory>", "path": "<file>", "package": "<package, if one>", "reason": "<why it is acceptable>", "expires": "YYYY-MM-DD"}
+```
+
+The reason and the date are required, and after the date the check is red again.
+The entry may be part of the pull request that brings the finding in. Dismissing
+an alert in GitHub's Security tab does not turn the check green.
+
+`.github/security-baseline.json` holds what was there when the scans came in.
+For CodeQL it holds alert numbers only. Those findings do not turn the check
+red; the summary of the weekly run lists them.
+
 ### Left out
 
 | Step | Why |
