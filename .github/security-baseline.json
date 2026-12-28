@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "created": "2026-12-28",
+  "findings": {
+    "compose": [],
+    "mobsfscan": [],
+    "shellcheck": [
+      "SC2012|.agents/hooks/simplify-ignore-test.sh|30bb896bd05e5943",
+      "SC2012|.agents/hooks/simplify-ignore-test.sh|b0f9e5eccc05299a",
+      "SC2012|.agents/hooks/simplify-ignore-test.sh|b0f9e5eccc05299a"
+    ],
+    "trivy": [
+      "Dockerfile.trainer|DS-0002",
+      "Dockerfile.trainer|DS-0026",
+      "Dockerfile.worker|DS-0002",
+      "Dockerfile.worker|DS-0026",
+      "Dockerfile|DS-0002",
+      "Dockerfile|DS-0026",
+      "package-lock.json|@opentelemetry/core|CVE-2026-54285",
+      "package-lock.json|@vitest/mocker|CVE-2026-112949",
+      "package-lock.json|@vitest/mocker|CVE-2026-84373",
+      "package-lock.json|glob|CVE-2026-118773",
+      "package-lock.json|minimatch|CVE-2026-118764",
+      "package-lock.json|minimatch|CVE-2026-118764",
+      "package-lock.json|minimatch|CVE-2026-140006",
+      "package-lock.json|minimatch|CVE-2026-140006",
+      "package-lock.json|parse5|CVE-2026-133245",
+      "package-lock.json|semver|CVE-2026-137201",
+      "package-lock.json|semver|CVE-2026-137201",
+      "package-lock.json|tinypool|CVE-2026-104848",
+      "package-lock.json|tinypool|CVE-2026-104849",
+      "package-lock.json|vitest|CVE-2026-84373"
+    ],
+    "zizmor": []
+  },
+  "codeql": [
+    1,
+    2
+  ]
+}
