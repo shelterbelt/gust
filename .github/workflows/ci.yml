@@ -195,6 +195,8 @@ jobs:
       contents: read
       checks: read
       pull-requests: read
+      # Without it GitHub refuses the list of CodeQL's analyses and alerts.
+      security-events: read
     outputs:
       security-comment: ${{ steps.report.outputs.comment-digest }}
     steps:
