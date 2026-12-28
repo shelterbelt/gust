@@ -216,7 +216,7 @@ jobs:
           license-check: false
       - id: scan
         if: ${{ !cancelled() }}
-        uses: shelterbelt/ci-workflows/security-scan@8f629945e7875538d39965ce0c1d2ae19b238619
+        uses: shelterbelt/ci-workflows/security-scan@e34457d45ebc91a37bcd779f9da68bc092de4fcf
         with:
           # Public repository: CodeQL reads the code.
           code-rules: false
@@ -226,7 +226,7 @@ jobs:
           dependency-review-expected: true
       - id: report
         if: ${{ !cancelled() }}
-        uses: shelterbelt/ci-workflows/security-report@8f629945e7875538d39965ce0c1d2ae19b238619
+        uses: shelterbelt/ci-workflows/security-report@e34457d45ebc91a37bcd779f9da68bc092de4fcf
         with:
           results: ${{ steps.scan.outputs.results }}
           needs: ${{ toJSON(needs) }}
@@ -243,7 +243,7 @@ jobs:
       actions: read
       pull-requests: write
     steps:
-      - uses: shelterbelt/ci-workflows/security-comment@8f629945e7875538d39965ce0c1d2ae19b238619
+      - uses: shelterbelt/ci-workflows/security-comment@e34457d45ebc91a37bcd779f9da68bc092de4fcf
         with:
           needs: ${{ toJSON(needs) }}
 
@@ -255,6 +255,6 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - uses: shelterbelt/ci-workflows/gate@8f629945e7875538d39965ce0c1d2ae19b238619
+      - uses: shelterbelt/ci-workflows/gate@e34457d45ebc91a37bcd779f9da68bc092de4fcf
         with:
           needs: ${{ toJSON(needs) }}
