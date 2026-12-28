@@ -74,7 +74,7 @@ jobs:
           license-check: false
       - id: scan
         if: ${{ !cancelled() }}
-        uses: shelterbelt/ci-workflows/security-scan@8707ab8a739f5256a52bba9c321cd46d73d1eebb
+        uses: shelterbelt/ci-workflows/security-scan@v1
         with:
           # Public repository: CodeQL reads the code.
           code-rules: false
@@ -84,7 +84,7 @@ jobs:
           dependency-review-expected: true
       - id: report
         if: ${{ !cancelled() }}
-        uses: shelterbelt/ci-workflows/security-report@8707ab8a739f5256a52bba9c321cd46d73d1eebb
+        uses: shelterbelt/ci-workflows/security-report@v1
         with:
           results: ${{ steps.scan.outputs.results }}
           needs: ${{ toJSON(needs) }}
