@@ -173,9 +173,9 @@ red; the summary of the weekly run lists them.
 
 Renovate reads `renovate.json` and, once it is switched on for this repository,
 looks for new versions weekly: the npm and Python packages, the base images of
-the Dockerfiles, the images of the Compose files and the GitHub Actions. It
-proposes a version after it has been out for seven days. A security fix that
-GitHub raises an alert for can come at any time, without that wait.
+the Dockerfiles and the GitHub Actions. It proposes a version after it has been
+out for seven days. A security fix that GitHub raises an alert for can come at
+any time, without that wait.
 
 | Update | What happens |
 |---|---|
@@ -199,10 +199,18 @@ needs. Then run the command at the top of `requirements.txt` and after it the
 one at the top of `requirements-dev.txt`, with `UV_EXCLUDE_NEWER='7 days'` set
 in the shell so that nothing younger comes in.
 
-The seven days have one limit in Python: a package that an update brings in for
-the first time, because another package now needs it, can be younger. A Python
-package that only another package needs stays at its version until an update or
-a security fix moves it.
+For Python the bot raises the pins and leaves the lower limits in
+`requirements.in` as they are. It offers only releases that install on Python
+3.11, the version of the trainer image; when that version moves, change
+`constraints` in `renovate.json` too. `numpy`, `scipy` and `scikit-learn` have
+a second line for Python 3.12 and later. An update of one of them by the bot
+leaves one line, the 3.11 release, which the image for local development then
+installs as well.
+
+A Python package that only another package needs stays at its version until an
+update or a security fix moves it. The seven days have one limit here: such a
+package that an update brings in, or has to raise, takes the newest release,
+which can be younger.
 
 ### Left out
 
