@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Weekly. Patch and minor updates merge themselves on a green check. The npm lock file is refreshed monthly and waits for the owner.",
+  "extends": [
+    "github>shelterbelt/ci-workflows//renovate/base#v1",
+    "github>shelterbelt/ci-workflows//renovate/safe#v1",
+    "github>shelterbelt/ci-workflows//renovate/held#v1"
+  ],
+  "pip-compile": {
+    "managerFilePatterns": ["/(^|/)requirements(-dev)?\\.txt$/"]
+  },
+  "pip_requirements": {
+    "enabled": false
+  },
+  "minimumReleaseAgePackageManagerSync": true,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["* * 1-3 * *"],
+    "automerge": false,
+    "groupName": null,
+    "rebaseWhen": "conflicted",
+    "prConcurrentLimit": 4
+  }
+}
