@@ -130,8 +130,8 @@ request with a green `ci-ok`.
 `ci-ok` also covers the job `security`, which reports on:
 
 - the TypeScript, Python and workflow code, read by CodeQL;
-- the packages of `package-lock.json` and `requirements.txt`, the latter
-  resolved for Python 3.11;
+- the packages of `package-lock.json`, and the exact Python versions of
+  `requirements.txt` and `requirements-dev.txt` that Python 3.11 installs;
 - the three Dockerfiles and the three Compose files, and the shell scripts and
   workflows;
 - on a pull request, what GitHub's dependency review knows about the packages
@@ -168,6 +168,49 @@ an alert in GitHub's Security tab does not turn the check green.
 `.github/security-baseline.json` holds what was there when the scans came in.
 For CodeQL it holds alert numbers only. Those findings do not turn the check
 red; the summary of the weekly run lists them.
+
+### Dependency updates
+
+Renovate reads `renovate.json` and, once it is switched on for this repository,
+looks for new versions weekly: the npm and Python packages, the base images of
+the Dockerfiles and the GitHub Actions. It proposes a version after it has been
+out for seven days. A security fix that GitHub raises an alert for can come at
+any time, without that wait.
+
+| Update | What happens |
+|---|---|
+| Patch and minor versions of npm and Python packages | One pull request for all of them, which merges itself when `ci-ok` is green |
+| Major versions, and minor versions of a `0.x` package | Waits for you, one pull request each |
+| GitHub Actions | Waits for you |
+| A new minor version of Python, such as the one of the trainer image | Waits for you |
+| The monthly refresh of `package-lock.json` | Waits for you |
+
+**A merge deploys nothing.** The service changes only when you publish an image.
+
+A fix in an npm package that only another package needs arrives with the refresh
+of `package-lock.json`, in the first days of a month, so merge that pull request
+to get it. The refresh takes no version younger than seven days.
+
+`requirements.txt` and `requirements-dev.txt` are compiled by
+[uv](https://docs.astral.sh/uv/) and hold every Python package at one exact
+version. Do not edit them by hand. To add a package, name it in
+`requirements.in`, or in `requirements-dev.in` for a tool that only development
+needs. Then run the command at the top of `requirements.txt` and after it the
+one at the top of `requirements-dev.txt`, with `UV_EXCLUDE_NEWER='7 days'` set
+in the shell so that nothing younger comes in.
+
+For Python the bot raises the pins and leaves the lower limits in
+`requirements.in` as they are. It offers only releases that install on Python
+3.11, the version of the trainer image; when that version moves, change
+`constraints` in `renovate.json` too. `numpy`, `scipy` and `scikit-learn` have
+a second line for Python 3.12 and later. An update of one of them by the bot
+leaves one line, the 3.11 release, which the image for local development then
+installs as well.
+
+A Python package that only another package needs stays at its version until an
+update or a security fix moves it. The seven days have one limit here: such a
+package that an update brings in, or has to raise, takes the newest release,
+which can be younger.
 
 ### Left out
 
