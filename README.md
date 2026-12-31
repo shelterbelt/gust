@@ -179,11 +179,16 @@ any time, without that wait.
 
 | Update | What happens |
 |---|---|
-| Patch and minor versions of npm and Python packages | One pull request for all of them, which merges itself when `ci-ok` is green |
+| Patch and minor versions of npm packages | One pull request for all of them, which merges itself when `ci-ok` is green |
+| Patch and minor versions of Python packages | Waits for you, one pull request for all of them |
 | Major versions, and minor versions of a `0.x` package | Waits for you, one pull request each |
+| A security fix for a Python package | Waits for you |
 | GitHub Actions | Waits for you |
-| A new minor version of Python, such as the one of the trainer image | Waits for you |
+| A new version of Python itself, such as the one of the trainer image | Waits for you |
 | The monthly refresh of `package-lock.json` | Waits for you |
+
+Nothing of Python merges itself: the compile can bring in a release that is only
+hours old, so look at the versions before you merge.
 
 **A merge deploys nothing.** The service changes only when you publish an image.
 
