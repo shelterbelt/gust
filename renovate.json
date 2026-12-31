@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Weekly. Patch and minor updates merge themselves on a green check. The npm lock file is refreshed monthly and waits for the owner.",
+  "description": "Weekly. npm patch and minor updates merge themselves on a green check. Python updates and the monthly refresh of the npm lock file wait for the owner.",
   "extends": [
     "github>shelterbelt/ci-workflows//renovate/base#v1",
     "github>shelterbelt/ci-workflows//renovate/safe#v1",
@@ -30,6 +30,39 @@
       "matchManagers": ["pip-compile"],
       "matchUpdateTypes": ["lockFileMaintenance"],
       "enabled": false
+    },
+    {
+      "description": "Python waits for the owner, security fixes included: compiling a list can take a release of any age for a package that another one needs",
+      "matchCategories": ["python"],
+      "automerge": false,
+      "rebaseWhen": "conflicted"
+    },
+    {
+      "description": "Python packages and versions that other managers read wait too",
+      "matchDatasources": ["pypi", "python-version"],
+      "automerge": false,
+      "rebaseWhen": "conflicted"
+    },
+    {
+      "description": "The Python images and interpreter wait too",
+      "matchPackageNames": ["python", "actions/python-versions"],
+      "automerge": false,
+      "rebaseWhen": "conflicted"
+    },
+    {
+      "description": "Python patches: one pull request of their own, apart from the safe group",
+      "matchDatasources": ["pypi"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "python updates",
+      "group": { "branchTopic": "python-updates" }
+    },
+    {
+      "description": "Python minors from 1.0 up: in the same pull request",
+      "matchDatasources": ["pypi"],
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "!/^[^0-9]*0\\./",
+      "groupName": "python updates",
+      "group": { "branchTopic": "python-updates" }
     }
   ]
 }
