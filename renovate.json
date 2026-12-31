@@ -22,7 +22,7 @@
     "automerge": false,
     "groupName": null,
     "rebaseWhen": "conflicted",
-    "prConcurrentLimit": 4
+    "prConcurrentLimit": 0
   },
   "packageRules": [
     {
