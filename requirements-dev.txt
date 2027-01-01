@@ -23,11 +23,11 @@ authlib==1.10.0
     # via
     #   -c requirements.txt
     #   -r requirements.in
-boto3==1.45.7
+boto3==1.45.8
     # via
     #   -c requirements.txt
     #   -r requirements.in
-botocore==1.45.7
+botocore==1.45.11
     # via
     #   -c requirements.txt
     #   boto3
@@ -64,7 +64,7 @@ cryptography==51.0.1
     #   authlib
     #   google-auth
     #   joserfc
-fastapi==0.168.4
+fastapi==0.168.5
     # via
     #   -c requirements.txt
     #   -r requirements.in
